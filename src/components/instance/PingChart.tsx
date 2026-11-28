@@ -255,15 +255,25 @@ export function PingChart({
     if (cutPeak && taskKeys.length > 0) {
       chartPoints = cutPeakValues(chartPoints, taskKeys);
     }
+    const effectiveDefaultInterval = Math.max(
+      fallbackInterval,
+      taskIntervals.length > 0 ? Math.min(...taskIntervals) : 0,
+    );
     chartPoints = insertMetricGapSentinels(chartPoints, {
       intervals: new Map(
         tasks.map((task) => [
           String(task.id),
-          resolvePingChartInterval(data.intervalSeconds, task.interval, fallbackInterval),
+          Math.max(
+            resolvePingChartInterval(data.intervalSeconds, task.interval, fallbackInterval),
+            typeof task.interval === "number" && Number.isFinite(task.interval) && task.interval > 0
+              ? task.interval
+              : 0,
+          ),
         ] as const),
       ),
-      defaultInterval: fallbackInterval,
-      matchToleranceRatio: 0.25,
+      defaultInterval: effectiveDefaultInterval,
+      // 偶尔漏采 1~2 次或上报抖动（如历史行 32s、Ping 探测 60s）不切断曲线，与「断点连线」提示一致。
+      matchToleranceRatio: 2,
     });
     const times = chartPoints.map((point) => point.time);
     // undefined 表示错相采样，null 表示真实断点。
