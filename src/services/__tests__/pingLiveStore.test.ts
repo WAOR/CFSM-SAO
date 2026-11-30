@@ -369,6 +369,23 @@ describe("seedPingHistory", () => {
     expect(samples.filter((s) => s.time < NOW - 30 * 60_000).length).toBeGreaterThan(10);
   });
 
+  it("移动端隔段时间重新打开时，跨会话稀疏本地点不能吞掉中间的后端窗口格", () => {
+    // 复现线上移动端缺一段：40 分钟前短暂访问留下 1~2 个持久化点，现在切回来又记 1 个点；
+    // 后端给出了完整的 2 小时 20 格窗口（6 分钟步长），中间 39 分钟绝不能被判成「已被本地覆盖」。
+    recordPingSample("node-mobile", NOW - 40 * 60_000, ping({ ct: 41, lossCt: 0 }));
+    recordPingSample("node-mobile", NOW - 39 * 60_000, ping({ ct: 42, lossCt: 0 }));
+    const fullWindow = Array.from({ length: 20 }, (_, index) => ({
+      time: NOW - (19 - index) * 6 * 60_000,
+      ping: ping({ ct: 50 + (index % 5), lossCt: 0 }),
+    }));
+    seedPingHistory("node-mobile", fullWindow);
+    recordPingSample("node-mobile", NOW, ping({ ct: 48, lossCt: 0 }));
+
+    const item = buildPingOverviewItem("node-mobile", 1, getPingHistorySnapshot("node-mobile"));
+    const buckets = buildPingBuckets(item, 20, NOW);
+    expect(buckets.every((bucket) => bucket.total > 0)).toBe(true);
+  });
+
   it("does not notify subscribers when the window is unchanged", () => {
     seedPingHistory("node-a", backendWindow());
     const listener = vi.fn();

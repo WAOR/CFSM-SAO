@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type {
+  MetricColorKey,
   NodeInfo,
   PingLatencyColors,
   PingLatencyThresholds,
@@ -12,15 +13,19 @@ import type {
   TrafficSpectrumColors,
 } from "@/types/cfsm";
 import {
+  DEFAULT_CARD_METRIC_COLORS,
   DEFAULT_PING_LATENCY_COLORS,
   DEFAULT_PING_LATENCY_THRESHOLDS,
   DEFAULT_PING_LOSS_COLORS,
   DEFAULT_PING_LOSS_THRESHOLDS,
   DEFAULT_TRAFFIC_SPECTRUM_COLORS,
+  isValidHexColor,
   normalizeThemeSettings,
+  STATUS_BAR_PRESETS,
   type ResolvedThemeSettings,
   type StatusBarPreset,
 } from "@/utils/themeSettings";
+import { applyMetricColors } from "@/hooks/useMetricColors";
 import {
   calculateCostPremiumAmount,
   calculateCostPremiumBasisAt,
@@ -173,13 +178,44 @@ export function useThemeManageDraft({
   const patchPingLossColor = useCallback(
     (key: keyof PingLossColors, val: string) => {
       editVersionRef.current += 1;
-      setDraft((prev) => ({
-        ...prev,
-        pingLossColors: {
+      setDraft((prev) => {
+        const next = {
           ...prev.pingLossColors,
           [key]: val,
-        },
-      }));
+        };
+        if (key === "loss") {
+          next.low = val;
+          next.medium = val;
+          next.high = val;
+        }
+        return {
+          ...prev,
+          pingLossColors: next,
+        };
+      });
+    },
+    [],
+  );
+
+  const resetPingLossTier = useCallback(
+    (key: keyof PingLossColors, defaultColor: string) => {
+      editVersionRef.current += 1;
+      setDraft((prev) => {
+        const nextColors = {
+          ...prev.pingLossColors,
+          [key]: defaultColor,
+        };
+        if (key === "loss") {
+          nextColors.low = defaultColor;
+          nextColors.medium = defaultColor;
+          nextColors.high = defaultColor;
+        }
+        return {
+          ...prev,
+          pingLossColors: nextColors,
+          ...(key !== "zero" ? { enablePingLossHatch: false } : {}),
+        };
+      });
     },
     [],
   );
@@ -190,6 +226,7 @@ export function useThemeManageDraft({
       ...prev,
       pingLossThresholds: { ...DEFAULT_PING_LOSS_THRESHOLDS },
       pingLossColors: { ...DEFAULT_PING_LOSS_COLORS },
+      enablePingLossHatch: false,
     }));
   }, []);
 
@@ -209,12 +246,48 @@ export function useThemeManageDraft({
 
   const applyStatusBarPreset = useCallback((preset: StatusBarPreset) => {
     editVersionRef.current += 1;
-    setDraft((prev) => ({
-      ...prev,
-      trafficSpectrumColors: { ...preset.colors },
-      pingLatencyColors: { ...preset.latencyColors },
-      pingLossColors: { ...preset.lossColors },
-    }));
+    setDraft((prev) => {
+      const nextMetricColors = { ...preset.metricColors };
+      applyMetricColors(nextMetricColors);
+      return {
+        ...prev,
+        trafficSpectrumColors: { ...preset.colors },
+        pingLatencyColors: { ...preset.latencyColors },
+        pingLossColors: { ...preset.lossColors },
+        enablePingLossHatch: preset.enablePingLossHatch ?? false,
+        metricColors: nextMetricColors,
+      };
+    });
+  }, []);
+
+  const patchMetricColor = useCallback((key: MetricColorKey, color: string) => {
+    const hex = color.trim().toLowerCase();
+    if (!isValidHexColor(hex)) return;
+    editVersionRef.current += 1;
+    setDraft((prev) => {
+      const nextMetric = {
+        ...prev.metricColors,
+        [key]: hex,
+      };
+      applyMetricColors(nextMetric);
+      return {
+        ...prev,
+        metricColors: nextMetric,
+      };
+    });
+  }, []);
+
+  const resetMetricColors = useCallback(() => {
+    editVersionRef.current += 1;
+    setDraft((prev) => {
+      const matched = STATUS_BAR_PRESETS.find((p) => p.id === prev.matrixColorTheme);
+      const nextMetric = { ...(matched?.metricColors ?? DEFAULT_CARD_METRIC_COLORS) };
+      applyMetricColors(nextMetric);
+      return {
+        ...prev,
+        metricColors: nextMetric,
+      };
+    });
   }, []);
 
   const resetTrafficSpectrum = useCallback(() => {
@@ -443,8 +516,11 @@ export function useThemeManageDraft({
     resetPingLatency,
     patchPingLossThreshold,
     patchPingLossColor,
+    resetPingLossTier,
     resetPingLoss,
     patchTrafficSpectrumColor,
+    patchMetricColor,
+    resetMetricColors,
     applyStatusBarPreset,
     resetTrafficSpectrum,
     patchMultiPingTask,

@@ -132,8 +132,11 @@ export function ThemeManage() {
     resetPingLatency,
     patchPingLossThreshold,
     patchPingLossColor,
+    resetPingLossTier,
     resetPingLoss,
     patchTrafficSpectrumColor,
+    patchMetricColor,
+    resetMetricColors,
     applyStatusBarPreset,
     resetTrafficSpectrum,
     patchMultiPingTask,
@@ -605,6 +608,7 @@ export function ThemeManage() {
               realCostSummary={realCostSummary}
               allMeta={allMeta}
               exchangeRates={premiumRateQuery.data?.rates}
+              applyStatusBarPreset={applyStatusBarPreset}
             />
           )}
 
@@ -618,8 +622,11 @@ export function ThemeManage() {
               resetPingLatency={resetPingLatency}
               patchPingLossThreshold={patchPingLossThreshold}
               patchPingLossColor={patchPingLossColor}
+              resetPingLossTier={resetPingLossTier}
               resetPingLoss={resetPingLoss}
               patchTrafficSpectrumColor={patchTrafficSpectrumColor}
+              patchMetricColor={patchMetricColor}
+              resetMetricColors={resetMetricColors}
               applyStatusBarPreset={applyStatusBarPreset}
               resetTrafficSpectrum={resetTrafficSpectrum}
               patchMultiPingTask={patchMultiPingTask}

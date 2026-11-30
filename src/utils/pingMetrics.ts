@@ -45,6 +45,7 @@ export interface PingLossSample {
 export function bucketPingLoss(
   samples: PingLossSample[],
   targetTimes: number[],
+  resolveIndex?: (time: number) => number | undefined,
 ): Array<number | null> {
   const out = new Array<number | null>(targetTimes.length).fill(null);
   if (targetTimes.length === 0 || samples.length === 0) return out;
@@ -54,7 +55,11 @@ export function bucketPingLoss(
 
   for (const sample of samples) {
     if (!Number.isFinite(sample.time) || sample.total <= 0) continue;
-    const index = nearestIndex(targetTimes, sample.time);
+    const resolved = resolveIndex?.(sample.time);
+    const index =
+      resolved != null && resolved >= 0 && resolved < targetTimes.length
+        ? resolved
+        : nearestIndex(targetTimes, sample.time);
     lost[index] += sample.lost;
     total[index] += sample.total;
   }
@@ -65,6 +70,39 @@ export function bucketPingLoss(
     }
   }
   return out;
+}
+
+/**
+ * 丢包色带上每一格在时间轴上占的范围 `[起, 止]`；没有采样的格是 null。
+ *
+ * 相邻两格都有数据时各占到中点，中间不留缝。旁边那格没数据（断档、数组两端）时
+ * 最多只占半个常规点距，避免恢复后的第一格往回涂满整段断档。
+ */
+export function resolveLossCellSpans(
+  times: number[],
+  loss: Array<number | null>,
+): Array<[number, number] | null> {
+  const gaps: number[] = [];
+  for (let index = 1; index < times.length; index += 1) {
+    const gap = times[index] - times[index - 1];
+    if (gap > 0) gaps.push(gap);
+  }
+  gaps.sort((left, right) => left - right);
+  const half = (gaps[Math.floor((gaps.length - 1) / 2)] ?? 0) / 2;
+
+  const reach = (time: number, neighbor: number | undefined, neighborHasData: boolean) => {
+    if (neighbor == null) return half;
+    const toMidpoint = Math.abs(neighbor - time) / 2;
+    return neighborHasData ? toMidpoint : Math.min(toMidpoint, half);
+  };
+
+  return times.map((time, index) => {
+    if (loss[index] == null) return null;
+    return [
+      time - reach(time, times[index - 1], loss[index - 1] != null),
+      time + reach(time, times[index + 1], loss[index + 1] != null),
+    ];
+  });
 }
 
 /** 丢包百分比：不足 1% 时保留一位小数，否则取整，免得每行都拖着 0.0%。 */

@@ -86,6 +86,12 @@ const BACKFILL_RUN_MIN_LENGTH = 4;
 /** 本地样本间隔推不出来时的兜底。 */
 const DEFAULT_LOCAL_CADENCE_MS = 40_000;
 /**
+ * 认定本地样本「仍属于同一段连续浏览」的最大相邻间隔（两次心跳周期 = 4 分钟）。
+ * 移动端用户常隔半小时以上再切回首页：两次访问之间只攒了 1~2 个本地点、却跨了几十分钟，
+ * 这个大跨度是「离站空档」而不是采样节奏 —— 必须剔除，否则会把整段后端窗口点当成已被本地覆盖而丢掉。
+ */
+const MAX_LOCAL_CADENCE_MS = MIN_SAMPLE_GAP_MS * 2;
+/**
  * 权重的单位：一份 = 15 秒，**只跟时长走、不跟窗口步长走**。
  *
  * `resolvePingSampleCounts` 会把权重取整，一份太粗就会被舍入带偏（1 : 1.5 取成 1 : 2，凭空多给一方三成）。
@@ -324,12 +330,12 @@ function resolveWindowStepMs(window: readonly PingLiveSample[]): number {
   return gaps[Math.floor(gaps.length / 2)]!;
 }
 
-/** 本地样本的实际疏密（相邻间隔中位数）。 */
+/** 本地样本的实际疏密（剔除跨会话大空档后的相邻间隔中位数）。 */
 function resolveCadenceMs(samples: readonly PingLiveSample[]): number {
   const gaps: number[] = [];
   for (let index = 1; index < samples.length; index += 1) {
     const gap = samples[index]!.time - samples[index - 1]!.time;
-    if (gap > 0) gaps.push(gap);
+    if (gap > 0 && gap <= MAX_LOCAL_CADENCE_MS) gaps.push(gap);
   }
   if (gaps.length === 0) return DEFAULT_LOCAL_CADENCE_MS;
   gaps.sort((left, right) => left - right);
@@ -363,9 +369,10 @@ function mergeWindowWithLocal(
 
   const step = resolveWindowStepMs(window);
   const cadence = resolveCadenceMs(local);
-  // 一段本地样本之间隔得比这还远，就当中间断了（标签页被挂起、或刚打开页面），
-  // 那段仍旧交给窗口。取 cadence 的两倍，偶尔慢一拍不算断。
-  const maxLocalGap = Math.max(step, cadence * 2);
+  // 一段本地样本之间隔得比这还远，就当中间断了（标签页被挂起、或移动端隔段时间重开页面），
+  // 那段仍旧交给窗口。取 cadence 的两倍并封顶在 MAX_LOCAL_CADENCE_MS，既容忍偶发抖动，
+  // 又避免跨会话大空档反过来吞掉后端窗口点。
+  const maxLocalGap = Math.max(step, Math.min(cadence * 2, MAX_LOCAL_CADENCE_MS));
 
   const out: PingLiveSample[] = [];
   let cursor = 0;

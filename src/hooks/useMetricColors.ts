@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { clearCssColorCache } from "@/components/node/CanvasStrip";
 import { usePublicConfig } from "@/hooks/usePublicConfig";
+import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { useLocalThemeSettings } from "@/hooks/useThemeSettings";
 import {
   getLocalThemeSettings,
   saveLocalThemeSettings,
 } from "@/services/themeSettingsStore";
+import { DEFAULT_CARD_METRIC_COLORS, STATUS_BAR_PRESETS } from "@/utils/themeSettings";
 
 // 指标色和暗色深度存进主题设置（站点预设 + 本机覆盖），并通过 CSS 变量全局应用。
 
@@ -60,30 +62,30 @@ const UNSET_COLOR = "";
 
 export const DEFAULT_METRIC_COLORS: Record<"light" | "dark", Record<MetricColorKey, string>> = {
   light: {
-    cpu: "#3b82f6",
-    memory: "#8b5cf6",
-    disk: "#e97b35",
-    load: "#ec4899",
-    swap: "#6366f1",
-    speedIdle: "#3aa76a",
-    speedLow: "#d9992b",
-    speedHigh: "#e07a35",
-    speedMax: "#d6463d",
-    trafficUp: "#3b82f6",
-    trafficDown: "#2f9e65",
+    cpu: "#82dd2d",
+    memory: "#82dd2d",
+    disk: "#82dd2d",
+    load: "#82dd2d",
+    swap: "#82dd2d",
+    speedIdle: "#82dd2d",
+    speedLow: "#68bb1e",
+    speedHigh: "#4f8f1c",
+    speedMax: "#234c0e",
+    trafficUp: "#82dd2d",
+    trafficDown: "#4f8f1c",
   },
   dark: {
-    cpu: "#3b82f6",
-    memory: "#8b5cf6",
-    disk: "#f97316",
-    load: "#ec4899",
-    swap: "#6366f1",
-    speedIdle: "#10b981",
-    speedLow: "#f59e0b",
-    speedHigh: "#f97316",
-    speedMax: "#ef4444",
-    trafficUp: "#3b82f6",
-    trafficDown: "#10b981",
+    cpu: "#82dd2d",
+    memory: "#82dd2d",
+    disk: "#82dd2d",
+    load: "#82dd2d",
+    swap: "#82dd2d",
+    speedIdle: "#82dd2d",
+    speedLow: "#68bb1e",
+    speedHigh: "#4f8f1c",
+    speedMax: "#234c0e",
+    trafficUp: "#82dd2d",
+    trafficDown: "#4f8f1c",
   },
 };
 
@@ -100,8 +102,18 @@ function toInputHex(value: string): string {
   return HEX.test(v) ? v : "#888888";
 }
 
+export function getPresetMetricColors(theme?: unknown): Record<MetricColorKey, string> {
+  const matched = STATUS_BAR_PRESETS.find(
+    (p) =>
+      p.id === theme ||
+      (theme === "icefire" && p.id === "eva") ||
+      (theme === "classic" && p.id === "default"),
+  );
+  return matched ? matched.metricColors : DEFAULT_CARD_METRIC_COLORS;
+}
+
 /** 从后端 theme_settings 解析出已保存的指标配色（校验 hex 与已知 key）。 */
-function readMetricColorsFromSettings(
+export function readMetricColorsFromSettings(
   settings: Record<string, unknown> | undefined,
 ): MetricColors {
   const raw = settings?.[SETTINGS_KEY];
@@ -111,6 +123,33 @@ function readMetricColorsFromSettings(
   for (const { key } of METRIC_COLOR_META) {
     const v = source[key];
     if (typeof v === "string" && HEX.test(v.toLowerCase())) out[key] = v.toLowerCase();
+  }
+  // 平滑升级：云雾抹茶卡片硬件指标统一使用经典抹茶绿 #82dd2d，保证指标视觉高度凝聚一致
+  if (
+    out.cpu === "#82dd2d" &&
+    (out.memory === "#68bb1e" ||
+      out.disk === "#4f8f1c" ||
+      out.load === "#b4f475" ||
+      out.load === "#58a021" ||
+      out.swap === "#386c14")
+  ) {
+    out.memory = "#82dd2d";
+    out.disk = "#82dd2d";
+    out.load = "#82dd2d";
+    out.swap = "#82dd2d";
+  }
+  // 平滑升级：命运石之门卡片硬件指标统一使用经典辉光暖橙 #ff7700，保证指标视觉高度凝聚一致
+  if (
+    out.cpu === "#ff7700" &&
+    (out.memory === "#ea580c" ||
+      out.disk === "#c2410c" ||
+      out.load === "#facc15" ||
+      out.swap === "#9a3412")
+  ) {
+    out.memory = "#ff7700";
+    out.disk = "#ff7700";
+    out.load = "#ff7700";
+    out.swap = "#ff7700";
   }
   return out;
 }
@@ -227,13 +266,18 @@ function bumpVersionThrottled() {
 }
 
 /** 把一组配色应用到 <html>（CSS 变量即时覆盖；canvas 经 version 重绘）。相同配色不重复应用。 */
-function applyMetricColors(colors: MetricColors) {
-  const sig = JSON.stringify(colors ?? {});
+export function applyMetricColors(colors: MetricColors, theme?: unknown) {
+  const fallback = getPresetMetricColors(theme);
+  const effective: MetricColors = {};
+  for (const { key } of METRIC_COLOR_META) {
+    effective[key] = colors?.[key] || fallback[key];
+  }
+  const sig = JSON.stringify(effective);
   if (sig === appliedSig) return;
   appliedSig = sig;
   const root = document.documentElement;
   for (const { key, cssVar } of METRIC_COLOR_META) {
-    const v = colors[key];
+    const v = effective[key];
     if (v) root.style.setProperty(cssVar, v);
     else root.style.removeProperty(cssVar);
   }
@@ -259,8 +303,8 @@ function applyDarkDepth(value: number) {
   }
 }
 
-function applyPalette(palette: PaletteDraft) {
-  applyMetricColors(palette.colors);
+function applyPalette(palette: PaletteDraft, theme?: unknown) {
+  applyMetricColors(palette.colors, theme);
   applyDarkDepth(palette.darkDepth);
 }
 
@@ -288,20 +332,19 @@ export function readEffectiveColors(): Record<MetricColorKey, string> {
 export function useMetricColorsSync() {
   const { data: config } = usePublicConfig();
   const localSettings = useLocalThemeSettings();
-  // 站点预设打底，本机覆盖在上（逐个颜色叠，见 resolvePalette）。
-  // 只读后端会把访客本机保存的配色冲掉（刷新即丢失）。
-  const palette = useMemo(
-    () => resolvePalette(config?.theme_settings, localSettings),
+  const themeSettings = useThemeSettings();
+  const darkDepth = useMemo(
+    () => resolvePalette(config?.theme_settings, localSettings).darkDepth,
     [config?.theme_settings, localSettings],
   );
-  // 站点预设可能定义了配色，config 到达前先保留 index.html 的首帧缓存；
-  // 但本机已有覆盖时可以立即应用，不必等网络。
-  const ready = config != null || Object.keys(localSettings).length > 0;
   useEffect(() => {
-    if (!ready) return;
+    if (!themeSettings.isReady) return;
     if (metricColorEditing) return;
-    applyPalette(palette);
-  }, [palette, ready]);
+    applyPalette(
+      { colors: themeSettings.metricColors, darkDepth },
+      themeSettings.matrixColorTheme,
+    );
+  }, [themeSettings.isReady, themeSettings.metricColors, themeSettings.matrixColorTheme, darkDepth]);
 }
 
 /**

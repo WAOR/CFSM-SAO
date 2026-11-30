@@ -22,6 +22,7 @@ function createMockNode(overrides: Partial<HomeNodeSummary> = {}): HomeNodeSumma
     diskTotal: 8192,
     tcpConn: 10,
     udpConn: 5,
+    uptime: 0,
     ...overrides,
   };
 }

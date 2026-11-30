@@ -6,6 +6,7 @@ import {
   type HomepagePingTaskBindings,
 } from "@/utils/pingTasks";
 import {
+  normalizeCardMetricColors,
   normalizeOverviewCards,
   normalizePingLatencyColors,
   normalizePingLatencyThresholds,
@@ -168,6 +169,7 @@ export function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
     mobileNodeViewMode: settings.mobileNodeViewMode,
     serverCardTemplate: settings.serverCardTemplate,
     clusterOverviewMode: settings.clusterOverviewMode,
+    enableClusterFlip: settings.enableClusterFlip,
     matrixColorTheme: settings.matrixColorTheme,
     matrixMockFill: settings.matrixMockFill,
     matrixBootAnimation: settings.matrixBootAnimation,
@@ -186,7 +188,9 @@ export function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
     pingLatencyColors: normalizePingLatencyColors(settings.pingLatencyColors),
     pingLossThresholds: normalizePingLossThresholds(settings.pingLossThresholds),
     pingLossColors: normalizePingLossColors(settings.pingLossColors),
+    enablePingLossHatch: settings.enablePingLossHatch,
     trafficSpectrumColors: normalizeTrafficSpectrumColors(settings.trafficSpectrumColors),
+    metricColors: normalizeCardMetricColors(settings.metricColors),
     showHomeOverview: settings.showHomeOverview,
     overviewCards: settings.overviewCards,
     overviewCardVisualMode: settings.overviewCardVisualMode,
@@ -202,6 +206,9 @@ export function pickManagedThemeSettings(settings: ResolvedThemeSettings) {
     enableHomeSort: settings.enableHomeSort,
     homeSortField: settings.homeSortField,
     homeSortDirection: settings.homeSortDirection,
+    enableSeasonalSnow: settings.enableSeasonalSnow,
+    siteBrandIcon: settings.siteBrandIcon,
+    enableDarkBrandColor: settings.enableDarkBrandColor,
     offlineNodesFirst: settings.offlineNodesFirst,
     adminNickname: settings.adminNickname,
     showCostSummary: settings.showCostSummary,
@@ -253,6 +260,7 @@ export function draftToThemeSettings(targetDraft: ThemeDraft): ThemeSettings {
   const { ratingLabels, hiddenNodesText, costIgnoredText, ...rest } = targetDraft;
   return {
     ...rest,
+    metricColors: normalizeCardMetricColors(rest.metricColors),
     homepagePingBindings: pruneBindings(rest.homepagePingBindings),
     homeGroupOrder: normalizeHomeGroupOrder(rest.homeGroupOrder),
     bandwidthRatingLabels: ratingLabels.bandwidth,

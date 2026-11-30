@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import { Lock, WifiOff, RotateCw, ArrowRight } from "lucide-react";
 import { TurnstileGate } from "./TurnstileGate";
@@ -14,19 +14,114 @@ import { useMetricColorsSync } from "@/hooks/useMetricColors";
 import { useNodeStoreStatus } from "@/hooks/useNode";
 import { getAdminUrl } from "@/services/cfsm/config";
 import { HomeSkeleton } from "./HomeSkeleton";
+import {
+  BrandIcon,
+  readStoredSiteBrandIcon,
+  isSiteBrandIconId,
+  DEFAULT_SITE_BRAND_ICON,
+} from "@/components/brand-icons";
+import {
+  readStoredPalette,
+  persistPalette,
+  readStoredDarkBrandColor,
+  persistDarkBrandColor,
+  isMatrixColorTheme,
+} from "@/utils/themeSettings";
+import { useThemeSettings } from "@/hooks/useThemeSettings";
+
 export function AppShell() {
   useAppearance();
   useSiteMetadata();
   useMetricColorsSync();
+  const themeSettings = useThemeSettings();
 
   const { pathname, search } = useLocation();
   const publicConfig = usePublicConfig();
   const auth = useAuth();
+
+  const cachedPalette = readStoredPalette();
+  const searchParamsPalette = typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("palette")
+    : null;
+  const urlPalette = isMatrixColorTheme(searchParamsPalette) ? searchParamsPalette : null;
+  const rawConfigPalette = publicConfig.data?.theme_settings?.matrixColorTheme;
+  const validRawConfigPalette = isMatrixColorTheme(rawConfigPalette) ? rawConfigPalette : null;
+
+  const activePalette =
+    urlPalette ||
+    validRawConfigPalette ||
+    (publicConfig.isPending
+      ? (cachedPalette || themeSettings.matrixColorTheme || "aurora")
+      : (themeSettings.matrixColorTheme || "aurora"));
+
+  useEffect(() => {
+    if (themeSettings.matrixColorTheme) {
+      persistPalette(themeSettings.matrixColorTheme);
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.palette = themeSettings.matrixColorTheme;
+      }
+    }
+  }, [themeSettings.matrixColorTheme]);
+
   const cachedMeta = readStoredSiteMetadata();
   const siteName =
     publicConfig.data?.sitename?.trim() ||
     cachedMeta.siteName ||
     (publicConfig.isPending ? "" : "CF-Server-Monitor");
+
+  // 即时响应和防闪烁逻辑：优先读取本地缓存，防止初次渲染闪烁默认图标
+  const cachedBrandIcon = readStoredSiteBrandIcon();
+  const rawConfigIcon = publicConfig.data?.theme_settings?.siteBrandIcon;
+  const activeBrandIcon =
+    isSiteBrandIconId(rawConfigIcon)
+      ? rawConfigIcon
+      : (cachedBrandIcon || (isSiteBrandIconId(themeSettings.siteBrandIcon) ? themeSettings.siteBrandIcon : DEFAULT_SITE_BRAND_ICON));
+
+  const cachedDarkBrandColor = readStoredDarkBrandColor();
+  const rawConfigDarkBrandColor = publicConfig.data?.theme_settings?.enableDarkBrandColor;
+  const activeDarkBrandColor =
+    typeof rawConfigDarkBrandColor === "boolean"
+      ? rawConfigDarkBrandColor
+      : (cachedDarkBrandColor !== null
+          ? cachedDarkBrandColor
+          : (themeSettings.enableDarkBrandColor !== false));
+
+  useEffect(() => {
+    persistDarkBrandColor(activeDarkBrandColor);
+  }, [activeDarkBrandColor]);
+
+  // 跨组件即时监听（当在 ThemeManage 切换图标或彩色开关时，顶栏立即可见变更）
+  const [liveBrandIcon, setLiveBrandIcon] = useState<string | null>(null);
+  const [liveDarkBrandColor, setLiveDarkBrandColor] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const handleBrandIcon = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      if (customEvent.detail) setLiveBrandIcon(customEvent.detail);
+      else setLiveBrandIcon(readStoredSiteBrandIcon());
+    };
+    const handleDarkBrandColor = (e: Event) => {
+      const customEvent = e as CustomEvent<boolean>;
+      if (typeof customEvent.detail === "boolean") setLiveDarkBrandColor(customEvent.detail);
+      else setLiveDarkBrandColor(readStoredDarkBrandColor());
+    };
+    window.addEventListener("sao:brand-icon-change", handleBrandIcon);
+    window.addEventListener("sao:dark-brand-color-change", handleDarkBrandColor);
+    return () => {
+      window.removeEventListener("sao:brand-icon-change", handleBrandIcon);
+      window.removeEventListener("sao:dark-brand-color-change", handleDarkBrandColor);
+    };
+  }, []);
+
+  const currentBrandIcon = liveBrandIcon || activeBrandIcon;
+  const currentDarkBrandColor = liveDarkBrandColor !== null ? liveDarkBrandColor : activeDarkBrandColor;
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.darkBrandColor = currentDarkBrandColor ? "true" : "false";
+    }
+  }, [currentDarkBrandColor]);
+
   const needsVerification = useTurnstileVerificationRequired();
   const normalizedPath = (pathname.replace(/\/+$/, "") || "/").toLowerCase();
   const isDataRoute =
@@ -70,28 +165,19 @@ export function AppShell() {
   const isCheckingShell = isCheckingAccess || isCheckingHomeData;
 
   return (
-    <div className="relative flex min-h-screen flex-col">
+    <div
+      className="relative flex min-h-screen flex-col"
+      data-palette={activePalette}
+      data-dark-brand-color={currentDarkBrandColor ? "true" : "false"}
+    >
       <TurnstileGate />
       {/* SAO 风格顶部导航 Bar 框架 */}
       <header className="mao-top-nav-bar">
         <div className="mx-auto flex h-14 w-full max-w-430 items-center justify-between px-3 sm:px-5 md:px-6 lg:px-8">
-          <div className="mao-nav-brand-left flex items-center gap-2.5">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="text-(--text-primary)"
-            >
-              <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-              <path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
-              <path d="M16.924 11.132a5 5 0 1 0 -4.056 5.792" />
-              <path d="M3 12a9 9 0 1 0 9 -9" />
-            </svg>
+          <div className="mao-nav-brand-left flex items-center gap-3">
+            <span className="mao-nav-brand-icon" aria-hidden="true">
+              <BrandIcon id={currentBrandIcon} />
+            </span>
             <span className="mao-nav-title" title={siteName}>
               {siteName}
             </span>

@@ -117,12 +117,12 @@ let colorValidationContext: CanvasRenderingContext2D | null | undefined;
 const CANVAS_COLOR_FALLBACKS = {
   light: {
     "--progress-bg": "#e4e4e7",
-    "--progress-cpu": "#3b82f6",
-    "--progress-memory": "#8b5cf6",
-    "--progress-disk": "#e97b35",
-    "--progress-network": "#10b981",
-    "--progress-load": "#ec4899",
-    "--progress-swap": "#6366f1",
+    "--progress-cpu": "#82dd2d",
+    "--progress-memory": "#82dd2d",
+    "--progress-disk": "#82dd2d",
+    "--progress-network": "#82dd2d",
+    "--progress-load": "#82dd2d",
+    "--progress-swap": "#82dd2d",
     "--traffic-up": "#3b82f6",
     "--traffic-down": "#2f9e65",
     "--speed-idle": "#3aa76a",
@@ -141,12 +141,12 @@ const CANVAS_COLOR_FALLBACKS = {
   // 未就绪时命中,避免回退色与 DOM 侧漂移。
   dark: {
     "--progress-bg": "#343b45",
-    "--progress-cpu": "#539bf5",
-    "--progress-memory": "#b083f0",
-    "--progress-disk": "#e0823d",
-    "--progress-network": "#57ab5a",
-    "--progress-load": "#e275ad",
-    "--progress-swap": "#986ee2",
+    "--progress-cpu": "#82dd2d",
+    "--progress-memory": "#82dd2d",
+    "--progress-disk": "#82dd2d",
+    "--progress-network": "#82dd2d",
+    "--progress-load": "#82dd2d",
+    "--progress-swap": "#82dd2d",
     "--traffic-up": "#539bf5",
     "--traffic-down": "#57ab5a",
     "--speed-idle": "#57ab5a",
@@ -384,6 +384,42 @@ function subscribeToDpr(listener: () => void) {
   };
 }
 
+let resumeRevision = 0;
+const resumeListeners = new Set<() => void>();
+
+function notifyResumeRedraw() {
+  if (typeof document !== "undefined" && document.hidden) return;
+  resumeRevision += 1;
+  for (const listener of resumeListeners) listener();
+}
+
+function currentResumeRevision() {
+  return resumeRevision;
+}
+
+function subscribeToResumeRedraw(listener: () => void) {
+  resumeListeners.add(listener);
+  if (resumeListeners.size === 1) {
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", notifyResumeRedraw);
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("pageshow", notifyResumeRedraw);
+    }
+  }
+  return () => {
+    resumeListeners.delete(listener);
+    if (resumeListeners.size === 0) {
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", notifyResumeRedraw);
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("pageshow", notifyResumeRedraw);
+      }
+    }
+  };
+}
+
 export function CanvasStrip({
   className,
   height,
@@ -405,6 +441,8 @@ export function CanvasStrip({
   const [width, setWidth] = useState(0);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
   const dpr = useSyncExternalStore(subscribeToDpr, currentDpr, () => 1);
+  // 移动端 Safari 等浏览器从后台恢复时可能回收 canvas 位图，通过全局恢复计数触发重绘。
+  const resumeTick = useSyncExternalStore(subscribeToResumeRedraw, currentResumeRevision, () => 0);
 
   const commitInteraction = (next: CanvasStripInteraction) => {
     interactionRef.current = next;
@@ -502,7 +540,7 @@ export function CanvasStrip({
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, width, height);
     draw(ctx, width, height, interaction);
-  }, [dpr, draw, height, interaction, redrawKey, visible, width]);
+  }, [dpr, draw, height, interaction, redrawKey, resumeTick, visible, width]);
 
   const clearTouchHoldTimer = () => {
     if (touchHoldTimerRef.current == null) return;

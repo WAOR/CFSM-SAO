@@ -5,6 +5,13 @@
  * WebSocket 不做模拟——连接失败后 store 会自动降级为轮询，正好覆盖降级路径。
  */
 
+import {
+  DEFAULT_CARD_METRIC_COLORS,
+  DEFAULT_PING_LATENCY_COLORS,
+  DEFAULT_PING_LOSS_COLORS,
+  DEFAULT_TRAFFIC_SPECTRUM_COLORS,
+} from "@/utils/themeSettings";
+
 interface MockServer {
   id: string;
   name: string;
@@ -724,6 +731,12 @@ export function installDevMockApi() {
       const urlViewMode = searchParams.get("viewMode");
       const urlAppearance = searchParams.get("appearance");
       const mergedThemeOptions = {
+        matrixColorTheme: "aurora",
+        enablePingLossHatch: true,
+        metricColors: { ...DEFAULT_CARD_METRIC_COLORS },
+        trafficSpectrumColors: { ...DEFAULT_TRAFFIC_SPECTRUM_COLORS },
+        pingLatencyColors: { ...DEFAULT_PING_LATENCY_COLORS },
+        pingLossColors: { ...DEFAULT_PING_LOSS_COLORS },
         serverCardTemplate: "layered",
         overviewCardVisualMode: "visual",
         overviewMicroVisualMode: "dynamic",
