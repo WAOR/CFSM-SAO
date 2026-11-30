@@ -197,18 +197,35 @@
             }
           }
         } catch {}
+
+        try {
+          const cachedPalette = localStorage.getItem("komaritheme:palette");
+          const validPalettes = new Set(["default", "eva", "divergence", "aurora"]);
+          if (cachedPalette && validPalettes.has(cachedPalette)) {
+            document.documentElement.dataset.palette = cachedPalette;
+          }
+        } catch {}
+
+        try {
+          const cachedDarkBrandColor = localStorage.getItem("komaritheme:dark_brand_color");
+          if (cachedDarkBrandColor === "false") {
+            document.documentElement.dataset.darkBrandColor = "false";
+          } else if (cachedDarkBrandColor === "true") {
+            document.documentElement.dataset.darkBrandColor = "true";
+          }
+        } catch {}
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-CzXMhiV7.js"></script>
+    <script type="module" crossorigin src="./assets/index-VP840kAr.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Cyuzqnbw.js">
     <link rel="modulepreload" crossorigin href="./assets/charts-lRTmaCY8.js">
     <link rel="modulepreload" crossorigin href="./assets/react-CC_1gwMd.js">
     <link rel="modulepreload" crossorigin href="./assets/query-B2KnTXgC.js">
+    <link rel="modulepreload" crossorigin href="./assets/icons-B3N6Mwv1.js">
     <link rel="modulepreload" crossorigin href="./assets/validation-ByCAF8jQ.js">
-    <link rel="modulepreload" crossorigin href="./assets/createLucideIcon-Wph1MO4S.js">
     <link rel="stylesheet" crossorigin href="./assets/charts-CnsZ1jie.css">
-    <link rel="stylesheet" crossorigin href="./assets/index-gNZJIgzS.css">
-    <meta name="theme-version" content="SAO v2.0.3" />
+    <link rel="stylesheet" crossorigin href="./assets/index-Cob0Wb6U.css">
+    <meta name="theme-version" content="SAO v2.5.1" />
   </head>
   <body>
     <div id="root" class="relative z-30"></div>
