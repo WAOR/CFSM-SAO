@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bucketPingLoss,
   formatPingTooltipValue,
+  resolveLossCellSpans,
   resolvePingSampleCounts,
 } from "@/utils/pingMetrics";
 
@@ -64,5 +65,29 @@ describe("bucketPingLoss", () => {
     // resolvePingSampleCounts 把「一次采样丢 33%」保留成小数，聚合后不该被抹成 0 或 100。
     const counts = resolvePingSampleCounts({ value: 42, count: 1, loss: 33 });
     expect(bucketPingLoss([{ time: 0, ...counts }], [0])).toEqual([33]);
+  });
+
+  it("honours resolveIndex when provided so ribbon buckets stay aligned with downsampled line", () => {
+    const loss = bucketPingLoss(
+      [
+        { time: 10, lost: 1, total: 1 },
+        { time: 90, lost: 0, total: 1 },
+      ],
+      [0, 100],
+      (time) => (time === 10 ? 0 : 1),
+    );
+    expect(loss).toEqual([100, 0]);
+  });
+});
+
+describe("resolveLossCellSpans", () => {
+  it("caps cell reach at half the typical cadence when adjacent to a data gap", () => {
+    // 常规间隔 60s，中间有一段 3600s 断档（loss=null）：恢复后的点不能往回涂满半小时断档。
+    const spans = resolveLossCellSpans(
+      [0, 60, 120, 3720, 3780],
+      [0, 0, null, 20, 0],
+    );
+    expect(spans[2]).toBeNull();
+    expect(spans[3]).toEqual([3690, 3750]);
   });
 });

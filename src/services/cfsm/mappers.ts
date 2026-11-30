@@ -142,9 +142,10 @@ export const PING_TIMEOUT_VALUE = -1;
  */
 export function probeLatency(ping: unknown, loss: unknown): number | null {
   if (ping === false || ping === undefined) return null;
+  const lossNum = toNullableNumber(loss);
+  if (lossNum != null && lossNum >= 100) return PING_TIMEOUT_VALUE;
   const value = toNullableNumber(ping);
   if (value != null) return value;
-  const lossNum = toNullableNumber(loss);
   return lossNum != null && lossNum > 0 ? PING_TIMEOUT_VALUE : null;
 }
 

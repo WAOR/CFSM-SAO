@@ -220,6 +220,24 @@ describe("页面进后台", () => {
     release();
     await vi.advanceTimersByTimeAsync(0);
   });
+
+  it("resyncs snapshot on return when mobile OS froze timers past the grace period", async () => {
+    const store = await loadStore();
+    const release = store.retainStore();
+    await vi.advanceTimersByTimeAsync(0);
+    const syncs = syncCount();
+
+    setHidden(true);
+    // 模拟移动端切后台立刻冻结 JS 定时器：墙钟跳走 5 分钟，但 30 秒 pauseRealtimeForHidden 从未触发。
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(syncCount()).toBe(syncs + 1);
+
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+  });
 });
 
 describe("实时连接时限（frontend_ws_timeout_minutes）", () => {

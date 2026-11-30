@@ -43,7 +43,6 @@ jobs:
           name: theme-package
           path: |
             *.zip
-            preview.png
 
       - name: Resolve release notes
         if: startsWith(github.ref, 'refs/tags/')
@@ -64,5 +63,4 @@ jobs:
         with:
           files: |
             *.zip
-            preview.png
           body_path: ${{ steps.release-notes.outputs.path }}

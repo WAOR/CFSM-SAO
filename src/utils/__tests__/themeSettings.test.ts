@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeThemeSettings } from "@/utils/themeSettings";
+import {
+  normalizeThemeSettings,
+  readStoredDarkBrandColor,
+  persistDarkBrandColor,
+} from "@/utils/themeSettings";
 
 describe("normalizeThemeSettings", () => {
   it("keeps mini and falls unknown saved view modes back to compact", () => {
@@ -99,10 +103,31 @@ describe("normalizeThemeSettings", () => {
     expect(normalizeThemeSettings({ adminNickname: "  jerry  " }).adminNickname).toBe("jerry");
   });
 
+  it("normalizes enableClusterFlip correctly with default true", () => {
+    expect(normalizeThemeSettings({ enableClusterFlip: true }).enableClusterFlip).toBe(true);
+    expect(normalizeThemeSettings({ enableClusterFlip: false }).enableClusterFlip).toBe(false);
+    expect(normalizeThemeSettings({}).enableClusterFlip).toBe(true);
+    expect(normalizeThemeSettings({ enableClusterFlip: undefined }).enableClusterFlip).toBe(true);
+  });
+
   it("normalizes serverCardTemplate, defaulting to layered", () => {
     expect(normalizeThemeSettings({}).serverCardTemplate).toBe("layered");
     expect(normalizeThemeSettings({ serverCardTemplate: "layered" }).serverCardTemplate).toBe("layered");
     expect(normalizeThemeSettings({ serverCardTemplate: "classic" }).serverCardTemplate).toBe("classic");
     expect(normalizeThemeSettings({ serverCardTemplate: "unknown" as never }).serverCardTemplate).toBe("layered");
+  });
+
+  it("defaults enableDarkBrandColor to true and normalizes false when explicitly set", () => {
+    expect(normalizeThemeSettings({}).enableDarkBrandColor).toBe(true);
+    expect(normalizeThemeSettings(null).enableDarkBrandColor).toBe(true);
+    expect(normalizeThemeSettings({ enableDarkBrandColor: true }).enableDarkBrandColor).toBe(true);
+    expect(normalizeThemeSettings({ enableDarkBrandColor: false }).enableDarkBrandColor).toBe(false);
+  });
+
+  it("reads and persists dark brand color in localStorage", () => {
+    persistDarkBrandColor(false);
+    expect(readStoredDarkBrandColor()).toBe(false);
+    persistDarkBrandColor(true);
+    expect(readStoredDarkBrandColor()).toBe(true);
   });
 });

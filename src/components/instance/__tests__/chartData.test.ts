@@ -334,6 +334,33 @@ describe("insertMetricGapSentinels — three-state ping semantics", () => {
     expect(p120!.A).toBeNull();
     expect(p120!.B).toBeNull();
   });
+
+  it("bridges short jitter gaps and breaks long outages when LuminaPlus gapBreakMultiplier is set", () => {
+    const luminaOpts = {
+      intervals: new Map([["A", 60]]),
+      matchToleranceRatio: 0.25,
+      gapBreakMultiplier: 6,
+      gapBreakMinSeconds: 120,
+      gapBreakMaxSeconds: 1800,
+    };
+    // 60s 周期下，间隔 90s / 120s 的偶发抖动不插断线哨兵
+    const shortGap: TimedMetricPoint[] = [
+      { time: 0, A: 10 },
+      { time: 90, A: 11 },
+      { time: 210, A: 12 },
+    ];
+    expect(insertMetricGapSentinels(shortGap, luminaOpts)).toEqual(shortGap);
+
+    // 超过 6 * 60s = 360s 的长断档正常断开
+    const longGap = insertMetricGapSentinels(
+      [
+        { time: 0, A: 10 },
+        { time: 420, A: 12 },
+      ],
+      luminaOpts,
+    );
+    expect(longGap.some((point) => point.A === null)).toBe(true);
+  });
 });
 
 describe("downsampleAligned", () => {

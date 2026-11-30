@@ -293,7 +293,7 @@ export function useNodeCardModel(
       homepagePingLines,
       traffic,
       ...metaModel,
-      ...pingModel,
+      ...pingModel, // 注：pingModel 中保留 latencyColor/lossColor 仅供光柱或图表可能消费；卡片中数值文字严格使用中性 var(--text-secondary)，严禁对文字染色
       uptime: formatUptimeDays(metrics.uptime),
       loadFraction: Math.max(0, Math.min(1, metrics.load1 / loadBaseline)),
       upRate: formatByteRate(metrics.netUp),

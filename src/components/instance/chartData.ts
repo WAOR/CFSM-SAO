@@ -141,6 +141,10 @@ export function insertMetricGapSentinels(
     intervals?: Map<string, number>;
     defaultInterval?: number;
     matchToleranceRatio?: number;
+    /** 若指定，则按 LuminaPlus 口径 clamp(interval * multiplier, min, max) 计算断线阈值。 */
+    gapBreakMultiplier?: number;
+    gapBreakMinSeconds?: number;
+    gapBreakMaxSeconds?: number;
   },
 ) {
   const normalized = normalizePoints(points, true);
@@ -154,6 +158,9 @@ export function insertMetricGapSentinels(
   const defaultInterval =
     options?.defaultInterval ?? detectTypicalIntervalSeconds(existingTimes);
   const toleranceRatio = options?.matchToleranceRatio ?? 0.25;
+  const gapBreakMultiplier = options?.gapBreakMultiplier;
+  const gapBreakMinSeconds = options?.gapBreakMinSeconds ?? 120;
+  const gapBreakMaxSeconds = options?.gapBreakMaxSeconds ?? 1800;
   const sentinels = new Map<number, TimedMetricPoint>();
   const gapsByKey = new Map<string, Array<{ start: number; end: number }>>();
 
@@ -171,7 +178,13 @@ export function insertMetricGapSentinels(
     if (!Number.isFinite(interval) || interval <= 0) continue;
 
     const tolerance = Math.max(1, interval * toleranceRatio);
-    const breakThreshold = interval + tolerance;
+    const breakThreshold =
+      typeof gapBreakMultiplier === "number" && gapBreakMultiplier > 0
+        ? Math.min(
+            gapBreakMaxSeconds,
+            Math.max(gapBreakMinSeconds, interval * gapBreakMultiplier),
+          )
+        : interval + tolerance;
     for (let index = 1; index < validIndexes.length; index += 1) {
       const previousIndex = validIndexes[index - 1];
       const currentIndex = validIndexes[index];
@@ -373,7 +386,12 @@ export function downsampleAligned(
   perTask: Array<Array<number | null | undefined>>,
   maxPoints: number,
   preservePeaks = false,
-): { times: number[]; perTask: Array<Array<number | null | undefined>> } {
+): {
+  times: number[];
+  perTask: Array<Array<number | null | undefined>>;
+  /** 每个输入点降采样后落进的输出下标；未触发降采样时为 undefined。 */
+  sourceIndex?: number[];
+} {
   const length = times.length;
   if (length <= maxPoints || maxPoints <= 0) return { times, perTask };
 
@@ -386,6 +404,7 @@ export function downsampleAligned(
   const seriesCount = perTask.length;
   const timeSum = new Array<number>(maxPoints).fill(0);
   const timeCount = new Array<number>(maxPoints).fill(0);
+  const pointBucket = new Array<number>(length);
   const valueSum = perTask.map(() => new Array<number>(maxPoints).fill(0));
   const valueCount = perTask.map(() => new Array<number>(maxPoints).fill(0));
   const nullCount = perTask.map(() => new Array<number>(maxPoints).fill(0));
@@ -401,6 +420,7 @@ export function downsampleAligned(
     let bucket = Math.floor((times[i] - min) / bucketDuration);
     if (bucket < 0) bucket = 0;
     else if (bucket >= maxPoints) bucket = maxPoints - 1;
+    pointBucket[i] = bucket;
     timeSum[bucket] += times[i];
     timeCount[bucket] += 1;
     for (let s = 0; s < seriesCount; s += 1) {
@@ -418,8 +438,10 @@ export function downsampleAligned(
 
   const outTimes: number[] = [];
   const outPerTask: Array<Array<number | null | undefined>> = perTask.map(() => []);
+  const bucketToOut = new Array<number>(maxPoints).fill(-1);
   for (let bucket = 0; bucket < maxPoints; bucket += 1) {
     if (timeCount[bucket] === 0) continue; // 跳过没有任何样本的空桶
+    bucketToOut[bucket] = outTimes.length;
     outTimes.push(timeSum[bucket] / timeCount[bucket]);
     for (let s = 0; s < seriesCount; s += 1) {
       if (nullCount[s][bucket] > 0) {
@@ -445,7 +467,8 @@ export function downsampleAligned(
     }
   }
 
-  return { times: outTimes, perTask: outPerTask };
+  const sourceIndex = pointBucket.map((bucket) => bucketToOut[bucket]);
+  return { times: outTimes, perTask: outPerTask, sourceIndex };
 }
 
 // 按点数的滑动平均：每个数值点取前后各 floor(window/2) 个点取均值。降采样后各时段点数一致，

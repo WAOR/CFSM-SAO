@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { usePublicConfig } from "@/hooks/usePublicConfig";
 import {
   getLocalThemeSettings,
@@ -7,9 +7,19 @@ import {
 import {
   normalizeThemeSettings,
   withPreferredAppearance,
+  readStoredPalette,
+  persistPalette,
+  readStoredDarkBrandColor,
+  persistDarkBrandColor,
+  isMatrixColorTheme,
   type Appearance,
   type ResolvedThemeSettings,
 } from "@/utils/themeSettings";
+import {
+  readStoredSiteBrandIcon,
+  persistSiteBrandIcon,
+  isSiteBrandIconId,
+} from "@/components/brand-icons";
 
 type RawThemeSettings = Parameters<typeof normalizeThemeSettings>[0];
 
@@ -38,12 +48,39 @@ function getResolvedThemeSettings(
   cachedRemote = remote;
   cachedLocal = local;
   cachedPreferred = preferred;
-  cachedResolved = normalizeThemeSettings(
+  const resolved = normalizeThemeSettings(
     withPreferredAppearance(preferred, {
       ...(remote ?? {}),
       ...local,
     }) as RawThemeSettings,
   );
+  if (!remote?.matrixColorTheme && !local?.matrixColorTheme && typeof window !== "undefined") {
+    const cachedPalette = readStoredPalette();
+    if (cachedPalette) {
+      resolved.matrixColorTheme = cachedPalette;
+    }
+  }
+  if (
+    typeof remote?.enableDarkBrandColor !== "boolean" &&
+    typeof local?.enableDarkBrandColor !== "boolean" &&
+    typeof window !== "undefined"
+  ) {
+    const cachedDarkBrandColor = readStoredDarkBrandColor();
+    if (cachedDarkBrandColor !== null) {
+      resolved.enableDarkBrandColor = cachedDarkBrandColor;
+    }
+  }
+  if (
+    !remote?.siteBrandIcon &&
+    !local?.siteBrandIcon &&
+    typeof window !== "undefined"
+  ) {
+    const cachedBrandIcon = readStoredSiteBrandIcon();
+    if (cachedBrandIcon) {
+      resolved.siteBrandIcon = cachedBrandIcon;
+    }
+  }
+  cachedResolved = resolved;
   return cachedResolved;
 }
 
@@ -67,21 +104,82 @@ export function useThemeSettings(): ThemeSettingsState {
   const local = useLocalThemeSettings();
   const hasConfig = config != null;
   const isReady = hasConfig || isError;
-  return useMemo(
-    () => ({
-      ...getResolvedThemeSettings(config?.theme_settings, local, config?.preferredAppearance),
+  const rawThemePalette = config?.theme_settings?.matrixColorTheme;
+
+  useEffect(() => {
+    if (rawThemePalette && isMatrixColorTheme(rawThemePalette)) {
+      persistPalette(rawThemePalette);
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.palette = rawThemePalette;
+      }
+    }
+  }, [rawThemePalette]);
+
+  const rawDarkBrandColor = config?.theme_settings?.enableDarkBrandColor;
+  useEffect(() => {
+    if (typeof rawDarkBrandColor === "boolean") {
+      persistDarkBrandColor(rawDarkBrandColor);
+    }
+  }, [rawDarkBrandColor]);
+
+  const rawBrandIcon = config?.theme_settings?.siteBrandIcon;
+  useEffect(() => {
+    if (isSiteBrandIconId(rawBrandIcon)) {
+      persistSiteBrandIcon(rawBrandIcon);
+    }
+  }, [rawBrandIcon]);
+  return useMemo(() => {
+    const base = getResolvedThemeSettings(
+      config?.theme_settings,
+      local,
+      config?.preferredAppearance,
+    );
+    let overrideClusterMode: "classic" | "nodes" | undefined;
+    let overrideClusterFlip: boolean | undefined;
+    let overridePalette: "default" | "eva" | "divergence" | "aurora" | undefined;
+    if (typeof window !== "undefined") {
+      const searchParams = new URLSearchParams(window.location.search);
+      const clusterParam = searchParams.get("cluster");
+      const matrixParam = searchParams.get("matrix");
+      if (clusterParam === "nodes" || matrixParam === "1") {
+        overrideClusterMode = "nodes";
+      } else if (clusterParam === "classic") {
+        overrideClusterMode = "classic";
+      }
+
+      const flipParam = searchParams.get("flip");
+      if (flipParam === "0" || flipParam === "false") {
+        overrideClusterFlip = false;
+      } else if (flipParam === "1" || flipParam === "true") {
+        overrideClusterFlip = true;
+      }
+
+      const paletteParam = searchParams.get("palette");
+      if (
+        paletteParam === "divergence" ||
+        paletteParam === "eva" ||
+        paletteParam === "default" ||
+        paletteParam === "aurora"
+      ) {
+        overridePalette = paletteParam;
+      }
+    }
+    return {
+      ...base,
+      ...(overrideClusterMode ? { clusterOverviewMode: overrideClusterMode } : {}),
+      ...(overrideClusterFlip !== undefined ? { enableClusterFlip: overrideClusterFlip } : {}),
+      ...(overridePalette ? { matrixColorTheme: overridePalette } : {}),
       isReady,
       isLoading: isLoading && !hasConfig,
       isError,
-    }),
-    [
-      config?.preferredAppearance,
-      config?.theme_settings,
-      hasConfig,
-      isError,
-      isLoading,
-      isReady,
-      local,
-    ],
-  );
+    };
+  }, [
+    config?.preferredAppearance,
+    config?.theme_settings,
+    hasConfig,
+    isError,
+    isLoading,
+    isReady,
+    local,
+  ]);
 }

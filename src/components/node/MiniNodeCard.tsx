@@ -151,6 +151,7 @@ function MiniVitals({
   node: MiniNode;
   loadFraction: number;
 }) {
+  const { metricColors } = useThemeSettings();
   return (
     <div className="mini-node-vitals">
       <MiniMetricBar
@@ -159,7 +160,7 @@ function MiniVitals({
         valueText={node.cpuPct.toFixed(node.cpuPct >= 10 ? 0 : 1)}
         unit="%"
         fraction={node.cpuPct / 100}
-        paint="var(--progress-cpu)"
+        paint={metricColors.cpu}
       />
       <MiniMetricBar
         icon={<MemoryStick size={12} strokeWidth={2} />}
@@ -167,7 +168,7 @@ function MiniVitals({
         valueText={node.ramPct.toFixed(node.ramPct >= 10 ? 0 : 1)}
         unit="%"
         fraction={node.ramPct / 100}
-        paint="var(--progress-memory)"
+        paint={metricColors.memory}
       />
       <MiniMetricBar
         icon={<HardDrive size={12} strokeWidth={2} />}
@@ -175,14 +176,14 @@ function MiniVitals({
         valueText={node.diskPct.toFixed(node.diskPct >= 10 ? 0 : 1)}
         unit="%"
         fraction={node.diskPct / 100}
-        paint="var(--progress-disk)"
+        paint={metricColors.disk}
       />
       <MiniMetricBar
         icon={<Gauge size={12} strokeWidth={2} />}
         label="负载"
         valueText={node.load1.toFixed(2)}
         fraction={loadFraction}
-        paint="var(--progress-load)"
+        paint={metricColors.load}
       />
     </div>
   );
@@ -227,6 +228,7 @@ function MiniFlow({
   upRate: ByteRateDisplay;
   downRate: ByteRateDisplay;
 }) {
+  const { metricColors } = useThemeSettings();
   return (
     <div className="mini-node-flow">
       <div className="mini-node-flow-group" aria-label="实时网速">
@@ -234,14 +236,14 @@ function MiniFlow({
           icon={<ArrowUp size={12} strokeWidth={2.4} />}
           value={upRate.value}
           unit={upRate.unit}
-          color={speedRateColor(upRate.unit)}
+          color={speedRateColor(upRate.unit, metricColors)}
           title="实时上行"
         />
         <MiniFlowRow
           icon={<ArrowDown size={12} strokeWidth={2.4} />}
           value={downRate.value}
           unit={downRate.unit}
-          color={speedRateColor(downRate.unit)}
+          color={speedRateColor(downRate.unit, metricColors)}
           title="实时下行"
         />
       </div>
@@ -346,19 +348,20 @@ function MiniHealthBars({
 }
 
 // 延迟/丢包必显；mini 使用内联 SVG，避免每张卡创建 Canvas 与观察器。
+/**
+ * 架构设计规范：
+ * 延迟与丢包数值文本严格继承中性次级文本颜色（var(--text-secondary)），
+ * 严禁在此处使用 inline style 将文本染成 status/latency/loss 颜色。
+ */
 const MiniHealth = memo(function MiniHealth({
   ping,
   pingBuckets,
-  latencyColor,
-  lossColor,
   hasRealHomepagePingBinding,
   pingLoading,
   pingError,
 }: {
   ping: PingOverviewItem;
   pingBuckets: PingOverviewBucket[];
-  latencyColor: string;
-  lossColor: string;
   hasRealHomepagePingBinding: boolean;
   pingLoading: boolean;
   pingError: boolean;
@@ -384,7 +387,7 @@ const MiniHealth = memo(function MiniHealth({
             <Clock3 size={12} strokeWidth={2} />
             延迟
           </span>
-          <strong className="mini-node-health-value tabular" style={{ color: latencyColor }}>
+          <strong className="mini-node-health-value tabular">
             {ping.lastValue != null ? (
               <>
                 {Math.round(ping.lastValue)}
@@ -403,7 +406,7 @@ const MiniHealth = memo(function MiniHealth({
             <Unplug size={12} strokeWidth={2} />
             丢包
           </span>
-          <strong className="mini-node-health-value tabular" style={{ color: lossColor }}>
+          <strong className="mini-node-health-value tabular">
             {ping.loss != null ? (
               <>
                 {ping.loss.toFixed(1)}
@@ -441,8 +444,6 @@ export const MiniNodeCard = memo(function MiniNodeCard({
     footerTags,
     renewalPrice,
     isPriceVisible,
-    latencyColor,
-    lossColor,
     loadFraction,
     upRate,
     downRate,
@@ -479,8 +480,6 @@ export const MiniNodeCard = memo(function MiniNodeCard({
           <MiniHealth
             ping={ping}
             pingBuckets={pingBuckets}
-            latencyColor={latencyColor}
-            lossColor={lossColor}
             hasRealHomepagePingBinding={hasRealHomepagePingBinding}
             pingLoading={pingLoading}
             pingError={pingError}
@@ -507,8 +506,6 @@ export const MiniNodeCard = memo(function MiniNodeCard({
       <MiniHealth
         ping={ping}
         pingBuckets={pingBuckets}
-        latencyColor={latencyColor}
-        lossColor={lossColor}
         hasRealHomepagePingBinding={hasRealHomepagePingBinding}
         pingLoading={pingLoading}
         pingError={pingError}

@@ -24,6 +24,7 @@ function node(partial: Partial<HomeNodeSummary> & Pick<HomeNodeSummary, "uuid">)
     diskTotal: 0,
     tcpConn: 0,
     udpConn: 0,
+    uptime: 0,
     ...partial,
   };
 }

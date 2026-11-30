@@ -234,6 +234,15 @@ describe("toNodeMetrics", () => {
     // 0 ms / 0% 是有效数据，不能被当成超时或没数据。
     expect([metrics.ping.cm, metrics.ping.lossCm]).toEqual([0, 0]);
   });
+
+  it("treats ping 0 with 100% loss as a timeout instead of 0ms latency", () => {
+    const metrics = toNodeMetrics(
+      server({ ping_ct: 0, loss_ct: 100, ping_cu: 0, loss_cu: 0 }),
+      NOW,
+    );
+    expect([metrics.ping.ct, metrics.ping.lossCt]).toEqual([PING_TIMEOUT_VALUE, 100]);
+    expect([metrics.ping.cu, metrics.ping.lossCu]).toEqual([0, 0]);
+  });
 });
 
 describe("mergeServerPatch", () => {

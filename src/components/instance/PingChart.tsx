@@ -16,6 +16,7 @@ import {
   type ChartTooltipState,
 } from "./chartShared";
 import { ChartTooltip, SwitchToggle } from "./ChartParts";
+import { PingLossStrip, type PingLossRow } from "./PingLossStrip";
 import {
   cutPeakValues,
   detectTypicalIntervalSeconds,
@@ -102,6 +103,80 @@ export function summarizePingRecords(records: PingRecord[]) {
   };
 }
 
+/**
+ * 将单条 Ping 记录映射为详情折线的纵坐标：
+ * - 整点超时（value < 0 或 loss >= 100）输出 null，在关闭「断点连线」时直接断开；
+ * - 任何测出有效延迟的点（包含部分丢包 0 < loss < 100）均保留真实延迟，
+ *   避免高丢包线路在窗口内无 0% 丢包样本时整条曲线被抹空隐身。
+ */
+export function resolvePingChartPointValue(
+  record: Pick<PingRecord, "value" | "loss">,
+): number | null {
+  const loss =
+    typeof record.loss === "number" && Number.isFinite(record.loss)
+      ? record.loss
+      : null;
+  if (record.value < 0 || (loss != null && loss >= 100)) {
+    return null;
+  }
+  return record.value;
+}
+
+/** 高丢包线路上左右两侧均为 null 断点的孤立有效点，在关闭断点连线时补绘小圆点以免完全不可见。 */
+function drawIsolatedPingPoints(u: uPlot, seriesIdx: number) {
+  const series = u.series[seriesIdx];
+  if (!series || !series.show || series.spanGaps) return;
+  const xs = u.data[0];
+  const ys = u.data[seriesIdx];
+  if (!xs || !ys || ys.length === 0) return;
+
+  const ctx = u.ctx;
+  const stroke =
+    typeof series.stroke === "function"
+      ? series.stroke(u, seriesIdx)
+      : series.stroke;
+  ctx.save();
+  ctx.fillStyle = typeof stroke === "string" ? stroke : "#3b82f6";
+  const radius = 2.2 * (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
+
+  const i0 = Math.max(0, u.scales.x.min != null ? u.valToIdx(u.scales.x.min) : 0);
+  const i1 = Math.min(
+    ys.length - 1,
+    u.scales.x.max != null ? u.valToIdx(u.scales.x.max) : ys.length - 1,
+  );
+
+  for (let i = i0; i <= i1; i += 1) {
+    const val = ys[i];
+    if (typeof val !== "number" || !Number.isFinite(val)) continue;
+
+    let leftConnected = false;
+    for (let left = i - 1; left >= 0; left -= 1) {
+      const prev = ys[left];
+      if (prev === undefined) continue;
+      leftConnected = typeof prev === "number" && Number.isFinite(prev);
+      break;
+    }
+    if (leftConnected) continue;
+
+    let rightConnected = false;
+    for (let right = i + 1; right < ys.length; right += 1) {
+      const next = ys[right];
+      if (next === undefined) continue;
+      rightConnected = typeof next === "number" && Number.isFinite(next);
+      break;
+    }
+    if (rightConnected) continue;
+
+    const cx = u.valToPos(xs[i], "x", true);
+    const cy = u.valToPos(val, "y", true);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 const EMPTY_PING_STATS: PingTaskStats[] = [];
 const MAX_RENDER_POINTS = 160;
 // 纵轴槽位与左右内边距：丢包色带靠这三个常量与主图对齐，改一处必须改另一处。
@@ -135,8 +210,11 @@ export function PingChart({
   const [hiddenTasks, setHiddenTasks] = useState<Set<number>>(new Set());
   const [connectNulls, setConnectNulls] = useState(false);
   const [cutPeak, setCutPeak] = useState(false);
+  const [showLoss, setShowLoss] = useState(true);
+  const [cursorLeft, setCursorLeft] = useState<number | null>(null);
   const chartRef = useRef<uPlot.AlignedData>([[]]);
-  // tooltip 的 buildRows 只拿得到点位下标，丢包值走 ref 与图表数据同步。
+  // tooltip 的 buildRows 只拿得到点位下标，原始延迟与丢包值走 ref 与图表数据同步。
+  const rawLatencyRef = useRef<Array<Array<number | null | undefined>>>([]);
   const lossRef = useRef<Array<Array<number | null>>>([]);
   const [tooltip, setTooltip] = useState<ChartTooltipState>({
     show: false,
@@ -243,9 +321,9 @@ export function PingChart({
       const anchor = time - lastAnchor <= tolerance ? lastAnchor : time;
       if (anchor === time) lastAnchor = time;
       const current = pointMap.get(anchor) ?? { time: anchor };
-      // 0 是亚毫秒成功，负值才表示丢包。
-      current[taskKey] = record.value >= 0 ? record.value : null;
+      current[taskKey] = resolvePingChartPointValue(record);
       pointMap.set(anchor, current);
+
       // 整点超时(value < 0)与部分丢包(loss 百分比)都由 resolvePingSampleCounts 归一。
       const counts = resolvePingSampleCounts(record);
       lossSamples.get(taskKey)?.push({ time: anchor, lost: counts.lost, total: counts.total });
@@ -255,25 +333,19 @@ export function PingChart({
     if (cutPeak && taskKeys.length > 0) {
       chartPoints = cutPeakValues(chartPoints, taskKeys);
     }
-    const effectiveDefaultInterval = Math.max(
-      fallbackInterval,
-      taskIntervals.length > 0 ? Math.min(...taskIntervals) : 0,
-    );
     chartPoints = insertMetricGapSentinels(chartPoints, {
       intervals: new Map(
         tasks.map((task) => [
           String(task.id),
-          Math.max(
-            resolvePingChartInterval(data.intervalSeconds, task.interval, fallbackInterval),
-            typeof task.interval === "number" && Number.isFinite(task.interval) && task.interval > 0
-              ? task.interval
-              : 0,
-          ),
+          resolvePingChartInterval(data.intervalSeconds, task.interval, fallbackInterval),
         ] as const),
       ),
-      defaultInterval: effectiveDefaultInterval,
-      // 偶尔漏采 1~2 次或上报抖动（如历史行 32s、Ping 探测 60s）不切断曲线，与「断点连线」提示一致。
-      matchToleranceRatio: 2,
+      defaultInterval: fallbackInterval,
+      matchToleranceRatio: 0.25,
+      // 对齐 LuminaPlus 桥接阈值：周期 × 6，钳到 [2min, 30min]，避免偶发抖动/漏采把曲线切碎。
+      gapBreakMultiplier: 6,
+      gapBreakMinSeconds: 120,
+      gapBreakMaxSeconds: 1800,
     });
     const times = chartPoints.map((point) => point.time);
     // undefined 表示错相采样，null 表示真实断点。
@@ -287,22 +359,41 @@ export function PingChart({
       cutPeak ? SMOOTH_WINDOW_POINTS_PEAK : SMOOTH_WINDOW_POINTS,
     );
 
+    // 丢包样本的时刻就是上面的锚点（`times` 里的某一个），查它在降采样里落进了哪一格。
+    const sourceIndex = reduced.sourceIndex;
+    const indexOfTime = sourceIndex
+      ? new Map(times.map((time, index) => [time, sourceIndex[index]] as const))
+      : null;
+    const resolveLossIndex = indexOfTime ? (time: number) => indexOfTime.get(time) : undefined;
+
     return {
       data: [reduced.times, ...smoothed] as uPlot.AlignedData,
+      rawLatency: reduced.perTask,
       // 归到与折线同一套时间格上，色带才能和曲线逐像素对齐。削峰/平滑只作用于延迟，
       // 丢包始终是真实值。
       loss: taskKeys.map((key) =>
-        bucketPingLoss(lossSamples.get(key) ?? [], reduced.times),
+        bucketPingLoss(lossSamples.get(key) ?? [], reduced.times, resolveLossIndex),
       ),
     };
   }, [cutPeak, data, sortedRecords, taskKeySet, taskKeys, tasks]);
 
   const chart = chartBundle?.data ?? null;
 
+  // 只画当前可见的线路，和图例的显示/隐藏联动。
+  const lossRows = useMemo<PingLossRow[]>(() => {
+    if (!chartBundle) return [];
+    return visibleTasks.map((task) => ({
+      id: task.id,
+      label: taskLabels.get(task.id) ?? `任务 #${task.id}`,
+      loss: chartBundle.loss[taskIndexById.get(task.id) ?? 0] ?? [],
+    }));
+  }, [chartBundle, taskIndexById, taskLabels, visibleTasks]);
+
 
   useEffect(() => {
     if (chartBundle) {
       chartRef.current = chartBundle.data;
+      rawLatencyRef.current = chartBundle.rawLatency;
       lossRef.current = chartBundle.loss;
     }
   }, [chartBundle]);
@@ -376,17 +467,29 @@ export function PingChart({
         visibleTasks
           .map((task) => {
             const taskIndex = taskIndexById.get(task.id) ?? 0;
-            const raw = chartRef.current[taskIndex + 1]?.[idx] as number | null | undefined;
+            const plotted = chartRef.current[taskIndex + 1]?.[idx] as number | null | undefined;
+            const rawLatency = rawLatencyRef.current[taskIndex]?.[idx] as number | null | undefined;
             const loss = lossRef.current[taskIndex]?.[idx] ?? null;
+            const raw =
+              typeof plotted === "number" && Number.isFinite(plotted)
+                ? plotted
+                : typeof rawLatency === "number" &&
+                    Number.isFinite(rawLatency) &&
+                    !(loss != null && loss >= 100)
+                  ? rawLatency
+                  : null;
             return {
               label: taskLabels.get(task.id) ?? `任务 #${task.id}`,
-              raw: typeof raw === "number" && Number.isFinite(raw) ? raw : null,
+              raw,
               loss,
               color: taskColors.get(task.id) ?? colorForSeries(taskIndex, tasks.length),
             };
           })
           .sort((a, b) => {
-            if (a.raw == null) return b.raw == null ? 0 : 1;
+            if (a.raw == null && b.raw == null) {
+              return (b.loss ?? -1) - (a.loss ?? -1);
+            }
+            if (a.raw == null) return 1;
             if (b.raw == null) return -1;
             return b.raw - a.raw;
           })
@@ -442,8 +545,17 @@ export function PingChart({
           },
           tooltipHooks.onInit,
         ],
+        drawSeries: [drawIsolatedPingPoints],
         destroy: [tooltipHooks.onDestroy],
-        setCursor: [tooltipHooks.onSetCursor],
+        setCursor: [
+          tooltipHooks.onSetCursor,
+          // 把游标位置同步给上方的丢包色带，让那根竖线一路贯穿到色带里。
+          (u) => {
+            const left = u.cursor.left;
+            const inside = left != null && left >= 0 && u.cursor.idx != null;
+            setCursorLeft(inside ? Math.round(left) : null);
+          },
+        ],
       },
     };
   }, [chart, connectNulls, hiddenTasks, hours, isDark, requestedXRange, taskColors, taskIndexById, taskLabels, tasks, visibleTasks, yRange]);
@@ -561,6 +673,12 @@ export function PingChart({
     <InstancePanel title="Ping 图表" description={panelDescription}>
       <div className="instance-ping-toolbar">
         <SwitchToggle
+          label="丢包色带"
+          active={showLoss}
+          onToggle={() => setShowLoss((value) => !value)}
+          title="在图表上方按线路显示丢包率色带：越红丢得越多，空缺表示该时段没有采样。不受削峰平滑影响。"
+        />
+        <SwitchToggle
           label="削峰平滑"
           active={cutPeak}
           onToggle={() => setCutPeak((value) => !value)}
@@ -631,6 +749,19 @@ export function PingChart({
         })}
       </div>
 
+
+      {showLoss && chart && lossRows.length > 0 && (
+        <PingLossStrip
+          times={chart[0] as number[]}
+          xRange={requestedXRange}
+          rows={lossRows}
+          chartWidth={w}
+          gutter={Y_AXIS_SIZE + CHART_PADDING_LEFT}
+          rightPad={CHART_PADDING_RIGHT}
+          isDark={isDark}
+          cursorLeft={cursorLeft}
+        />
+      )}
 
       <div ref={chartSizeRef} className="instance-uplot-wrap is-large">
         {chart && options && visibleTasks.length > 0 ? (
