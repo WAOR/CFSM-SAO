@@ -368,7 +368,9 @@ const NodeRow = memo(function NodeRow({ uuid }: { uuid: string }) {
 
       <div
         className="node-list-cell col-traffic"
-        title={`剩余 ${traffic.remainingLabel} · ${traffic.detail}`}
+        title={[`剩余 ${traffic.remainingLabel}`, traffic.detail, traffic.cycle?.summary]
+          .filter(Boolean)
+          .join(" · ")}
       >
         <div className="node-list-traffic-rows">
           <StackLine

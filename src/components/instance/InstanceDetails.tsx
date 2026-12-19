@@ -5,7 +5,7 @@ import {
   formatBytes,
   formatUptimeDays,
 } from "@/utils/format";
-import { resolveTrafficUsage } from "@/utils/traffic";
+import { resolveMonthlyTrafficCycleDisplay, resolveTrafficUsage } from "@/utils/traffic";
 import { InstancePanel } from "./InstancePanel";
 
 // Intl.DateTimeFormat 构造开销大，复用一个实例，别每次 metrics 更新都重建
@@ -35,6 +35,10 @@ export function InstanceDetails({
 
   const isOnline = metrics.online;
   const uptime = formatUptimeDays(metrics.uptime);
+  const cycleDisplay = resolveMonthlyTrafficCycleDisplay(
+    meta.traffic_reset_day,
+    meta.traffic_limit,
+  );
   // 按 traffic_limit_type (max/sum/up/down/min) 归并上下行，和卡片、后端保持一致——
   // 对非 "sum" 节点直接把上下行相加是错的。配额用按周期重置的月度累计值。
   const trafficUsage = resolveTrafficUsage(
@@ -105,21 +109,37 @@ export function InstanceDetails({
               积分/取极值得出，而历史接口每次固定只返回约 120 个点（区间越长采样越粗），
               数值会随返回的采样点大幅漂移，误导性大于参考价值。 */}
           <div className="instance-info-item is-stack">
-            <span className="instance-info-label">总流量</span>
             <div className="instance-info-traffic">
-              <span className="instance-info-value">{`↑ ${formatBytes(metrics.trafficUp)} · ↓ ${formatBytes(metrics.trafficDown)}`}</span>
+              <div className="instance-info-traffic-head">
+                <span className="instance-info-label">
+                  {cycleDisplay ? "周期流量" : "总流量"}
+                </span>
+                <span className="instance-info-value">{`↑ ${formatBytes(metrics.trafficUp)} · ↓ ${formatBytes(metrics.trafficDown)}`}</span>
+              </div>
               {meta.traffic_limit > 0 && (
-                <>
-                  <div className="instance-progress-track" aria-hidden>
-                    <span
-                      className="instance-progress-fill"
-                      style={{ width: `${trafficUsage.fraction * 100}%` }}
-                    />
-                  </div>
+                <div className="instance-progress-track" aria-hidden>
+                  <span
+                    className="instance-progress-fill"
+                    style={{ width: `${trafficUsage.fraction * 100}%` }}
+                  />
+                </div>
+              )}
+              {(meta.traffic_limit > 0 || cycleDisplay?.inlineLabel) && (
+                <div
+                  className="instance-info-traffic-foot"
+                  title={cycleDisplay?.summary ?? undefined}
+                >
                   <span className="instance-info-note">
-                    {`${formatBytes(trafficUsage.used)} / ${formatBytes(meta.traffic_limit)}`}
+                    {meta.traffic_limit > 0
+                      ? `${formatBytes(trafficUsage.used)} / ${formatBytes(meta.traffic_limit)}`
+                      : `${formatBytes(trafficUsage.used)} / ∞`}
                   </span>
-                </>
+                  {cycleDisplay?.inlineLabel && (
+                    <span className="instance-info-note instance-info-cycle-note">
+                      {cycleDisplay.inlineLabel}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>
