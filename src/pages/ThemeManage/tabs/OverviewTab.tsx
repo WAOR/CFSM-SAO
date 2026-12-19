@@ -1,12 +1,19 @@
-import { Layers, Palette, Activity, Sparkles, RotateCcw, LayoutGrid } from "lucide-react";
+import { Layers, Palette, Sparkles, RotateCcw, LayoutGrid } from "lucide-react";
 import { clsx } from "clsx";
 import { InstancePanel } from "@/components/instance/InstancePanel";
 import { MatrixPatternEditor } from "@/components/matrix/MatrixPatternEditor";
 import { ToggleRow } from "../components/SettingControls";
 import { BandwidthTierCard, BANDWIDTH_TIERS } from "../components/BandwidthTierCard";
 import { OverviewCardPool } from "../components/OverviewCardPool";
+import { ClusterCardPool } from "../components/ClusterCardPool";
 import { COLOR_THEME_OPTIONS, BOOT_EFFECT_OPTIONS } from "../constants";
-import { persistPalette, STATUS_BAR_PRESETS, type StatusBarPreset } from "@/utils/themeSettings";
+import {
+  persistPalette,
+  STATUS_BAR_PRESETS,
+  normalizeClusterFlipBackMode,
+  type ClusterOverviewMode,
+  type StatusBarPreset,
+} from "@/utils/themeSettings";
 import type { ThemeDraft } from "../types";
 import type { OverviewData } from "@/components/node/OverviewStatCard";
 import type { NodeInfo } from "@/types/cfsm";
@@ -42,6 +49,15 @@ export function OverviewTab({
     BOOT_EFFECT_OPTIONS.find(
       (e) => e.id === (draft.matrixBootEffect ?? "laser-scan"),
     ) ?? BOOT_EFFECT_OPTIONS[0];
+
+  const clusterFrontMode: ClusterOverviewMode = draft.clusterOverviewMode ?? "nodes";
+  const isClusterFlipEnabled = draft.enableClusterFlip ?? true;
+  const clusterBackMode = normalizeClusterFlipBackMode(
+    draft.clusterFlipBackMode,
+    clusterFrontMode,
+  );
+  const isMatrixSelected =
+    clusterFrontMode === "nodes" || (isClusterFlipEnabled && clusterBackMode === "nodes");
 
   return (
     <div className="flex flex-col gap-6">
@@ -143,93 +159,23 @@ export function OverviewTab({
             exchangeRates={exchangeRates}
           />
 
-          {/* 面板 4: 集群状态大盘 */}
-          <InstancePanel
-            id="set-cluster-overview-mode"
-            kicker="大盘"
-            title="集群状态大盘"
-            description="设置首页右侧核心区域的展现形态，以及是否允许 3D 双面翻转。"
-            aside={<Activity size={16} />}
-            titleAction={
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-(--hairline) bg-(--bg-card) text-(--accent-500)">
-                {draft.clusterOverviewMode === "nodes" ? "SAO 方格矩阵" : "SAO 趋势大盘"}
-              </span>
-            }
-          >
-            <div className="flex flex-col gap-4">
-              {/* 默认展示形态选择 */}
-              <div className="setting-mode-cards">
-                {[
-                  {
-                    value: "classic" as const,
-                    label: "SAO 趋势大盘",
-                    desc: "用平滑曲线实时展现整体在线率与上下行网络流速。",
-                    icon: Layers,
-                  },
-                  {
-                    value: "nodes" as const,
-                    label: "SAO 方格矩阵",
-                    desc: "每台机器显示为一个方块，一眼看清哪台负载高或掉线。",
-                    icon: LayoutGrid,
-                  },
-                ].map(({ value, label, desc, icon: ModeIcon }) => {
-                  const isActive = (draft.clusterOverviewMode ?? "nodes") === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => patch("clusterOverviewMode", value)}
-                      data-active={isActive ? "true" : "false"}
-                      aria-pressed={isActive}
-                      className="setting-mode-card"
-                    >
-                      <div className="setting-mode-card-head">
-                        <div className="setting-mode-card-title">
-                          <ModeIcon size={15} />
-                          <span>{label}</span>
-                        </div>
-                        <div className="setting-mode-card-radio" aria-hidden="true">
-                          <div className="setting-mode-card-radio-dot" />
-                        </div>
-                      </div>
-                      <div className="setting-mode-card-desc">{desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
+          {/* 面板 4: 集群状态大盘（展示卡池 + 闲置卡池，拖拽/点选配置正反面） */}
+          <ClusterCardPool draft={draft} patch={patch} />
 
-              {/* 3D 双面翻转交互开关卡片框 */}
-              <div className="rounded-xl border border-(--hairline) bg-[color-mix(in_srgb,var(--bg-card)_55%,transparent)] p-4 sm:p-5">
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-(--text-primary) flex items-center gap-1.5">
-                      <span>3D 双面翻转交互</span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/30">
-                        3D FLIP
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-(--text-muted) mt-0.5">
-                      访客点击卡片可在「趋势大盘」与「方格矩阵」间无缝翻面查看；关闭则仅固定展示上方所选模式。
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={draft.enableClusterFlip ?? true}
-                    onChange={(event) => patch("enableClusterFlip", event.target.checked)}
-                    className="h-4 w-4 shrink-0 accent-(--accent-500)"
-                  />
-                </label>
-              </div>
-            </div>
-          </InstancePanel>
-
-          {/* 面板 5: 方格矩阵定制 */}
-          <InstancePanel
-            kicker="矩阵"
-            title="方格矩阵定制"
-            description="定制机架全景矩阵的开屏动效、像素点阵图案与模拟插槽填充。"
-            aside={<LayoutGrid size={16} />}
+          {/* 面板 5: 方格矩阵定制（未选用方格矩阵时自动平滑折叠隐藏） */}
+          <div
+            className="setting-collapsible-panel"
+            data-open={isMatrixSelected ? "true" : "false"}
+            aria-hidden={!isMatrixSelected}
+            inert={!isMatrixSelected}
           >
+            <div className="setting-collapsible-panel-inner">
+              <InstancePanel
+                kicker="矩阵"
+                title="方格矩阵定制"
+                description="定制机架全景矩阵的开屏动效、像素点阵图案与模拟插槽填充。"
+                aside={<LayoutGrid size={16} />}
+              >
             <div className="flex flex-col gap-4">
               {/* 子区块 1: 开屏动效与点阵图案卡片框 */}
               <div className="rounded-xl border border-(--hairline) bg-[color-mix(in_srgb,var(--bg-card)_55%,transparent)] p-4 sm:p-5">
@@ -350,7 +296,9 @@ export function OverviewTab({
                 </label>
               </div>
             </div>
-          </InstancePanel>
+              </InstancePanel>
+            </div>
+          </div>
 
           {/* 面板 6: 带宽评级徽章 */}
           <InstancePanel

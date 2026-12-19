@@ -109,9 +109,16 @@ describe("站点预设与本机覆盖的合并口径", () => {
     });
   });
 
-  it("normalizes clusterOverviewMode correctly across all valid options", () => {
+  it("normalizes clusterOverviewMode correctly across all 4 cards and legacy values", () => {
     expect(normalizeThemeSettings({ clusterOverviewMode: "classic" }).clusterOverviewMode).toBe("classic");
     expect(normalizeThemeSettings({ clusterOverviewMode: "nodes" }).clusterOverviewMode).toBe("nodes");
+    expect(normalizeThemeSettings({ clusterOverviewMode: "worldmap-dotted" }).clusterOverviewMode).toBe("worldmap-dotted");
+    expect(normalizeThemeSettings({ clusterOverviewMode: "worldmap-outline" }).clusterOverviewMode).toBe("worldmap-outline");
+    expect(normalizeThemeSettings({ clusterOverviewMode: "worldmap" }).clusterOverviewMode).toBe("worldmap-dotted");
+    expect(
+      normalizeThemeSettings({ clusterOverviewMode: "worldmap", worldMapStyle: "outline" })
+        .clusterOverviewMode,
+    ).toBe("worldmap-outline");
     expect(normalizeThemeSettings({ clusterOverviewMode: "traffic" as never }).clusterOverviewMode).toBe("classic");
     expect(normalizeThemeSettings({ clusterOverviewMode: "carousel" as never }).clusterOverviewMode).toBe("nodes");
     expect(normalizeThemeSettings({ clusterOverviewMode: "invalid" as never }).clusterOverviewMode).toBe("nodes");

@@ -4,8 +4,10 @@ import {
   lossHeatColor,
   speedRateColor,
   speedRateColorFromBytes,
+  speedRateTextColor,
   trafficQuotaSegmentColor,
   trafficUsageColor,
+  trafficUsageTextColor,
 } from "@/utils/metricTone";
 
 function hue(color: string): number {
@@ -137,5 +139,22 @@ describe("speedRateColor", () => {
   it("speedRateColorFromBytes routes raw bytes/sec through the unit tier", () => {
     expect(speedRateColorFromBytes(0)).toBe("var(--speed-idle)");
     expect(speedRateColorFromBytes(5 * 1024 * 1024)).toBe("var(--speed-high)");
+  });
+
+  it("speedRateTextColor derives AA-safe ink via color-mix and falls back to neutral", () => {
+    expect(speedRateTextColor("KB/s")).toBe(
+      "color-mix(in srgb, var(--speed-low) var(--card-ink-mix, 38%), var(--text-primary))",
+    );
+    expect(speedRateTextColor("KB/s", { speedLow: "#ff7700" })).toBe(
+      "color-mix(in srgb, #ff7700 var(--card-ink-mix, 38%), var(--text-primary))",
+    );
+    expect(speedRateTextColor("")).toBe("var(--text-tertiary)");
+  });
+
+  it("trafficUsageTextColor keeps normal usage neutral and warns only near exhaustion", () => {
+    expect(trafficUsageTextColor(0.25, false)).toBe("var(--text-secondary)");
+    expect(trafficUsageTextColor(0.95, true)).toBe("var(--text-secondary)");
+    expect(trafficUsageTextColor(0.75, false)).toBe("var(--card-tone-warning)");
+    expect(trafficUsageTextColor(0.92, false)).toBe("var(--card-tone-danger)");
   });
 });

@@ -83,6 +83,15 @@ const DEFAULT_WINDOW_STEP_MS = 120_000;
  * 真探测不会这样 —— 取 4 格（8 分钟）作为门槛，宁可漏判也不误杀。
  */
 const BACKFILL_RUN_MIN_LENGTH = 4;
+/**
+ * 只有老后端的窗口才可能是复印件：那时是 1 小时 30 格、2 分钟一格的固定网格，缺的格子按最近邻复制。
+ * 现在的后端（2 小时 20 个点、约 6 分钟一格）每格都是真实采样，没有就给 null，不再复制。
+ * 对新窗口还套复印段判定，会把本来就很稳的线路（如同机房探 Google/Cloudflare 常年 1ms、丢包 0）
+ * 整窗当复印件丢光，导致首页只剩本地攒的几格。
+ * 网格步长超过 2.5 分钟即视为新窗口，不做复印段过滤（老网格是整 2 分钟，取 2.5 分钟留余量，
+ * 同时避免未来窗口调回 1 小时 20 点 / 3 分钟一格时被误判为老窗口）。
+ */
+const LEGACY_WINDOW_MAX_STEP_MS = 150_000;
 /** 本地样本间隔推不出来时的兜底。 */
 const DEFAULT_LOCAL_CADENCE_MS = 40_000;
 /**
@@ -533,6 +542,7 @@ function dropBackfilledRuns(
   window: readonly PingLiveSample[],
 ): readonly PingLiveSample[] {
   if (window.length < BACKFILL_RUN_MIN_LENGTH) return window;
+  if (resolveWindowStepMs(window) > LEGACY_WINDOW_MAX_STEP_MS) return window;
 
   const kept: PingLiveSample[] = [];
   let runStart = 0;
