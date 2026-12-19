@@ -628,4 +628,23 @@ describe("丢弃后端窗口里复制出来的格子", () => {
 
     expect(getPingHistorySnapshot(uuid)).toHaveLength(6);
   });
+
+  it("新版 6 分钟步长窗口里恒定低延迟线路不当作复印件丢弃", () => {
+    const uuid = "steady-new-window";
+    const newWindow: PingLiveSample[] = Array.from({ length: 20 }, (_, index) => ({
+      time: NOW - (19 - index) * 360_000,
+      ping: {
+        ...EMPTY_CARRIER_PING,
+        ct: 1,
+        cu: 1,
+        cm: 1,
+        lossCt: 0,
+        lossCu: 0,
+        lossCm: 0,
+      },
+    }));
+    seedPingHistory(uuid, newWindow);
+
+    expect(getPingHistorySnapshot(uuid)).toHaveLength(20);
+  });
 })

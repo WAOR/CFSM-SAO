@@ -20,7 +20,7 @@ import { resolveTouchBucketIndex, TOUCH_BUCKET_HOLD_MS } from "./touchBucketPick
 import { useNodeCardModel } from "@/hooks/useNodeCardModel";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { HOMEPAGE_PING_BUCKET_COUNT } from "@/hooks/usePingOverview";
-import { speedRateColor } from "@/utils/metricTone";
+import { speedRateTextColor } from "@/utils/metricTone";
 import { supportsFineHover } from "@/utils/mediaQuery";
 import {
   healthBarSlotModel,
@@ -205,12 +205,11 @@ function MiniFlowRow({
   return (
     <span
       className="mini-node-flow-row"
-      style={color ? { color } : undefined}
       title={title}
       aria-label={`${title} ${value}${unit ?? ""}`}
     >
       <span className="mini-node-flow-arrow">{icon}</span>
-      <strong className="tabular">
+      <strong className="tabular" style={color ? { color } : undefined}>
         {value}
         {unit && <small>{unit}</small>}
       </strong>
@@ -236,14 +235,14 @@ function MiniFlow({
           icon={<ArrowUp size={12} strokeWidth={2.4} />}
           value={upRate.value}
           unit={upRate.unit}
-          color={speedRateColor(upRate.unit, metricColors)}
+          color={speedRateTextColor(upRate.unit, metricColors)}
           title="实时上行"
         />
         <MiniFlowRow
           icon={<ArrowDown size={12} strokeWidth={2.4} />}
           value={downRate.value}
           unit={downRate.unit}
-          color={speedRateColor(downRate.unit, metricColors)}
+          color={speedRateTextColor(downRate.unit, metricColors)}
           title="实时下行"
         />
       </div>
@@ -251,11 +250,13 @@ function MiniFlow({
         <MiniFlowRow
           icon={<ArrowUp size={12} strokeWidth={2.2} />}
           value={formatBytes(node.trafficUp)}
+          color="var(--text-primary)"
           title="累计上行"
         />
         <MiniFlowRow
           icon={<ArrowDown size={12} strokeWidth={2.2} />}
           value={formatBytes(node.trafficDown)}
+          color="var(--text-primary)"
           title="累计下行"
         />
       </div>
@@ -317,6 +318,13 @@ function MiniHealthBars({
           }
           pickIndex(event.clientX, event.currentTarget.getBoundingClientRect());
         }}
+        onPointerCancel={() => {
+          if (touchHoldTimerRef.current != null) {
+            clearTimeout(touchHoldTimerRef.current);
+            touchHoldTimerRef.current = null;
+          }
+          setHoveredIndex(null);
+        }}
         onPointerLeave={() => {
           // 触屏那份有自己的收尾计时，别被这里抢先清掉。
           if (touchHoldTimerRef.current != null) return;
@@ -331,6 +339,7 @@ function MiniHealthBars({
             <rect
               key={bucket.index}
               className="mini-health-bar"
+              data-selected={hoveredIndex === index ? "true" : undefined}
               x={index * 4}
               y={16 - barHeight}
               width="3"

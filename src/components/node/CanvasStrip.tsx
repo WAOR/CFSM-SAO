@@ -572,8 +572,8 @@ export function CanvasStrip({
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    // 精细指针走 hover 那一套，按下不额外做事。
-    if (supportsFineHover(event.pointerType)) return;
+    // 精细指针走 hover 那一套，按下不额外做事；无柱条交互的进度条也不拦截点击。
+    if (supportsFineHover(event.pointerType) || !getHoverIndex || width <= 0) return;
     clearTouchHoldTimer();
     touchPointerRef.current = event.pointerId;
     touchPickedRef.current = true;

@@ -23,7 +23,7 @@ import { useNodeCardModel } from "@/hooks/useNodeCardModel";
 import { HOMEPAGE_PING_BUCKET_COUNT } from "@/hooks/usePingOverview";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
 import { formatBytes } from "@/utils/format";
-import { buildTrafficHeatSpectrum, speedRateColor, speedRateColorFromBytes } from "@/utils/metricTone";
+import { buildTrafficHeatSpectrum, speedRateColorFromBytes, speedRateTextColor } from "@/utils/metricTone";
 import { supportsFineHover } from "@/utils/mediaQuery";
 import { formatHealthBucketTooltip } from "./pingBucketText";
 import { resolveTouchBucketIndex, TOUCH_BUCKET_HOLD_MS } from "./touchBucketPick";
@@ -105,19 +105,14 @@ function CompactGauge({
 
 function CompactInfoTile({
   label,
-  color,
   children,
 }: {
   label: string;
-  color: string;
   children: ReactNode;
 }) {
-  const style = { "--compact-info-color": color } as CSSProperties;
-
   return (
     <div
       className="compact-node-info-tile"
-      style={style}
       aria-label={label}
     >
       <span className="compact-node-info-content">{children}</span>
@@ -154,7 +149,7 @@ function CompactTrafficPulse({
             ? speedRateColorFromBytes(Math.max(upValue, downValue), metricColors)
             : "var(--progress-bg)",
           "--compact-traffic-dot-scale": active ? `${0.68 + level * 0.62}` : "0.48",
-          opacity: active ? 0.5 + level * 0.42 : 0.38,
+          opacity: active ? 0.45 + level * 0.4 : 0.34,
         } as CSSProperties;
 
         return (
@@ -274,6 +269,13 @@ function HealthBars({
         // 手指按着横向划过去时跟随；没按着不动它（触屏没有悬停）。
         if (supportsFineHover(event.pointerType) || event.buttons === 0) return;
         handleTouchPick(event.clientX);
+      }}
+      onPointerCancel={() => {
+        if (touchHoldTimerRef.current != null) {
+          clearTimeout(touchHoldTimerRef.current);
+          touchHoldTimerRef.current = null;
+        }
+        setSelectedIndex(null);
       }}
       onKeyDown={(event) => {
         const current = selectedIndex ?? bars.length - 1;
@@ -517,29 +519,23 @@ function CompactNodeInfoStrip({
       className="compact-node-info-strip"
       style={{ "--compact-info-columns": infoTileCount } as CSSProperties}
     >
-      <CompactInfoTile
-        label="实时速率"
-        color={metricColors.cpu}
-      >
+      <CompactInfoTile label="实时速率">
         <CompactInfoRow
           icon={<ArrowUp size={12} strokeWidth={2.3} />}
           value={upRate.value}
           unit={upRate.unit}
-          color={speedRateColor(upRate.unit, metricColors)}
+          color={speedRateTextColor(upRate.unit, metricColors)}
         />
         <CompactInfoRow
           icon={<ArrowDown size={12} strokeWidth={2.3} />}
           value={downRate.value}
           unit={downRate.unit}
-          color={speedRateColor(downRate.unit, metricColors)}
+          color={speedRateTextColor(downRate.unit, metricColors)}
         />
         <CompactTrafficPulse up={trafficTrend.up} down={trafficTrend.down} />
       </CompactInfoTile>
       {showTrafficTotal && (
-        <CompactInfoTile
-          label="累计流量"
-          color="var(--text-primary)"
-        >
+        <CompactInfoTile label="累计流量">
           <CompactInfoRow
             icon={(
               <ArrowUp
@@ -563,10 +559,7 @@ function CompactNodeInfoStrip({
         </CompactInfoTile>
       )}
       {showBilling && (
-        <CompactInfoTile
-          label="费用到期"
-          color="var(--status-success)"
-        >
+        <CompactInfoTile label="费用到期">
           <CompactInfoRow
             icon={<Calendar size={12} strokeWidth={2.1} />}
             value={formatCompactExpire(expire)}
@@ -577,7 +570,7 @@ function CompactNodeInfoStrip({
               icon={<CircleDollarSign size={12} strokeWidth={2.2} />}
               // 官方数据规范：0 或 -1 为免费，空白表示未设置（未设置时显示破折号或留空）。
               value={renewalPrice || (node.price === 0 || node.price === -1 ? "免费" : "—")}
-              color={renewalPrice || node.price === 0 || node.price === -1 ? "var(--status-success)" : "var(--text-tertiary)"}
+              color={renewalPrice ? "var(--text-secondary)" : "var(--text-tertiary)"}
             />
           ) : (
             <CompactInfoRow
@@ -590,12 +583,11 @@ function CompactNodeInfoStrip({
         </CompactInfoTile>
       )}
       {showConnections && (
-        <CompactInfoTile label="连接数" color="var(--progress-network)">
+        <CompactInfoTile label="连接数">
           <CompactInfoRow
             icon={<Network size={12} strokeWidth={2.1} />}
             label="TCP"
             value={node.connectionsTcp.toLocaleString()}
-            color="var(--progress-network)"
           />
           <CompactInfoRow
             icon={<Network size={12} strokeWidth={2.1} />}
