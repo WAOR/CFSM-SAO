@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeTrafficUsed, resolveTrafficUsage, trafficTypeLabel } from "@/utils/traffic";
+import {
+  computeTrafficUsed,
+  resolveMonthlyTrafficCycleDisplay,
+  resolveTrafficUsage,
+  trafficTypeLabel,
+} from "@/utils/traffic";
 
 describe("computeTrafficUsed", () => {
   it("reduces up/down per type", () => {
@@ -71,5 +76,25 @@ describe("trafficTypeLabel", () => {
   it("falls back to max label for empty/unknown", () => {
     expect(trafficTypeLabel("")).toBe("上下取大");
     expect(trafficTypeLabel(undefined)).toBe("上下取大");
+  });
+});
+
+describe("resolveMonthlyTrafficCycleDisplay", () => {
+  it("returns null when trafficLimit <= 0 or resetDay is unset/invalid", () => {
+    expect(resolveMonthlyTrafficCycleDisplay(1, 0)).toBeNull();
+    expect(resolveMonthlyTrafficCycleDisplay(1, undefined)).toBeNull();
+    expect(resolveMonthlyTrafficCycleDisplay(0, 1024)).toBeNull();
+    expect(resolveMonthlyTrafficCycleDisplay(undefined, 1024)).toBeNull();
+    expect(resolveMonthlyTrafficCycleDisplay(32, 1024)).toBeNull();
+  });
+
+  it("formats static monthly reset day without timezone countdown assumptions", () => {
+    const display = resolveMonthlyTrafficCycleDisplay(15, 1024);
+    expect(display).toEqual({
+      resetDay: 15,
+      compactText: "每月15日重置",
+      inlineLabel: "每月15日重置",
+      summary: "按月统计 · 每月15日重置",
+    });
   });
 });

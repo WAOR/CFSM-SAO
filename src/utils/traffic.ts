@@ -1,3 +1,13 @@
+export interface TrafficCycleDisplay {
+  resetDay: number;
+  /** 卡片行内紧凑提示，如 "每月1日重置"（静态重置日，不做跨时区猜测倒计时） */
+  compactText: string;
+  /** 详情页配额同行右侧极简周期文案，如 "每月1日重置" */
+  inlineLabel: string;
+  /** 悬停提示文案，如 "按月统计 · 每月1日重置" */
+  summary: string;
+}
+
 // 与后端 computeUsedByType 保持一致，空或未知类型按 max 处理。
 export interface TrafficDisplay {
   fraction: number;
@@ -5,6 +15,31 @@ export interface TrafficDisplay {
   remainingLabel: string;
   detail: string;
   typeLabel: string;
+  cycle?: TrafficCycleDisplay | null;
+}
+
+/**
+ * 基于 CFSM 公开接口下发的 `reset_day`（1–31）生成静态重置日文案。
+ * 不限流量（`trafficLimit <= 0`）或未设置重置日时返回 null，避免无意义展示与跨时区误差。
+ */
+export function resolveMonthlyTrafficCycleDisplay(
+  resetDay: number | null | undefined,
+  trafficLimit: number | null | undefined,
+): TrafficCycleDisplay | null {
+  if (!(typeof trafficLimit === "number" && Number.isFinite(trafficLimit) && trafficLimit > 0)) {
+    return null;
+  }
+  if (typeof resetDay !== "number" || !Number.isFinite(resetDay)) return null;
+  const day = Math.trunc(resetDay);
+  if (day < 1 || day > 31) return null;
+
+  const label = `每月${day}日重置`;
+  return {
+    resetDay: day,
+    compactText: label,
+    inlineLabel: label,
+    summary: `按月统计 · ${label}`,
+  };
 }
 
 function nonNegative(value: number): number {
